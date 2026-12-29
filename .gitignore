@@ -17,6 +17,12 @@ coverage/
 playwright-report/
 test-results/
 
+# Local SQLite database
+data/
+*.db
+*.db-wal
+*.db-shm
+
 # Logs and OS files
 *.log
 .DS_Store

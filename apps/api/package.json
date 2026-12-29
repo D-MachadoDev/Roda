@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "pnpm run build && node dist/index.js",
-    "test": "vitest run",
+    "test": "vitest run --execArgv=--experimental-sqlite",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
