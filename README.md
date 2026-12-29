@@ -26,7 +26,7 @@ Roda se construye para organizar trabajos de servicio. Su primer caso de uso son
 
 Cuando la información de un trabajo queda repartida entre conversaciones, fotos y apuntes, cuesta saber qué se recibió, qué se diagnosticó, qué presupuesto aceptó el cliente y en qué estado está la reparación. Roda busca reunir ese recorrido en un registro común.
 
-## Cómo funcionará el primer flujo
+## <img src="assets/roda-icon.svg" alt="" width="24" height="24"> Cómo funcionará el primer flujo
 
 El flujo inicial se organizará alrededor de una **orden de servicio**: el registro de un trabajo recibido por un taller. Reunirá al cliente, el equipo o vehículo, el problema reportado, el presupuesto, las fotos y los cambios de estado. «Orden de servicio» nombra este registro en el primer flujo; no define todos los tipos de servicio que Roda podría incorporar.
 
@@ -58,7 +58,7 @@ flowchart TB
   class X outcome;
 ```
 
-## Funcionalidades principales
+## <img src="assets/roda-icon.svg" alt="" width="24" height="24"> Funcionalidades principales
 
 El alcance definido para el primer flujo de Roda comprende:
 
@@ -78,6 +78,30 @@ Esta lista describe el producto que se está construyendo. La base local solo im
 - **Separación entre talleres:** las órdenes de un taller no deben quedar disponibles para otro. Esta regla requerirá comprobaciones de autorización en el servidor cuando exista.
 - **Decisiones verificables:** la aprobación del presupuesto deberá exigir un código de un solo uso. Si no hay transporte SMS configurado, la aplicación deberá bloquear la decisión en vez de aparentar una confirmación.
 - **Datos compartidos:** la base local define estados, validaciones y tipos de la orden en un paquete común para que la futura interfaz y el servidor usen el mismo contrato. Incluye presupuestos de 0 COP; las pruebas actuales cubren ese contrato, no la aplicación completa.
+
+## Stack tecnológico
+
+**Base de código local.** Estas herramientas están declaradas en los manifiestos del proyecto y se usan para sus reglas compartidas y comprobaciones:
+
+<p>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-292E35?style=flat-square&amp;logo=nodedotjs&amp;logoColor=5FA04E" alt="Node.js"></a>
+  <a href="https://pnpm.io/"><img src="https://img.shields.io/badge/pnpm-292E35?style=flat-square&amp;logo=pnpm&amp;logoColor=F69220" alt="pnpm"></a>
+  <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-292E35?style=flat-square&amp;logo=typescript&amp;logoColor=3178C6" alt="TypeScript"></a>
+  <a href="https://zod.dev/"><img src="https://img.shields.io/badge/Zod-292E35?style=flat-square&amp;logo=zod&amp;logoColor=3E67B1" alt="Zod"></a>
+  <a href="https://vitest.dev/"><img src="https://img.shields.io/badge/Vitest-292E35?style=flat-square&amp;logo=vitest&amp;logoColor=6E9F18" alt="Vitest"></a>
+  <a href="https://biomejs.dev/"><img src="https://img.shields.io/badge/Biome-292E35?style=flat-square&amp;logo=biome&amp;logoColor=60A5FA" alt="Biome"></a>
+</p>
+
+**Aplicación prevista.** La interfaz y los servicios todavía no forman parte de esta base:
+
+<p>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-292E35?style=flat-square&amp;logo=react&amp;logoColor=61DAFB" alt="React, previsto"></a>
+  <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-292E35?style=flat-square&amp;logo=vite&amp;logoColor=8B82FF" alt="Vite, previsto"></a>
+  <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS-292E35?style=flat-square&amp;logo=tailwindcss&amp;logoColor=06B6D4" alt="Tailwind CSS, previsto"></a>
+  <a href="https://developers.cloudflare.com/workers/"><img src="https://img.shields.io/badge/Cloudflare-292E35?style=flat-square&amp;logo=cloudflare&amp;logoColor=F38020" alt="Cloudflare Workers, D1 y R2, previstos"></a>
+</p>
+
+La aplicación está planteada con React, Vite y Tailwind CSS para la web, y Cloudflare Workers, D1 y R2 para el servidor y los datos. Todavía no hay una implementación ejecutable de esa arquitectura en este repositorio.
 
 ## Preparar la base de código local
 
