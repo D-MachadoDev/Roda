@@ -1,8 +1,22 @@
+<p align="center">
+  <img src="assets/roda-icon.svg" alt="Insignia de Roda: una ficha ámbar con una llave inglesa" width="88">
+</p>
+
 <h1 align="center">Roda</h1>
 
 <p align="center">Gestión de trabajos de servicio para talleres de distintos rubros.</p>
 
-> **Publicación inicial:** este repositorio de GitHub contiene solo el README. La base de código permanece local mientras se revisa antes de publicarla.
+<p align="center">
+  <img src="https://img.shields.io/badge/estado-dise%C3%B1o%20y%20contratos-8A5300?style=flat-square&amp;labelColor=1C1F24" alt="Estado: diseño y contratos; todavía no hay aplicación ejecutable">
+  <img src="https://img.shields.io/badge/flujo-orden%20de%20servicio-8A5300?style=flat-square&amp;labelColor=1C1F24" alt="Primer flujo: orden de servicio">
+  <img src="https://img.shields.io/badge/moneda-COP-8A5300?style=flat-square&amp;labelColor=1C1F24" alt="Presupuestos en pesos colombianos">
+</p>
+
+<p align="center">
+  <img src="assets/roda-readme-hero.svg" alt="Esquema visual: una orden pasa por recepción, decisión y entrega" width="1000">
+</p>
+
+<p align="center">Recepción → decisión sobre el presupuesto → entrega</p>
 
 ## Qué es Roda y para quién sirve
 
@@ -23,13 +37,25 @@ El mismo trabajo tendrá dos vistas:
 - **Taller:** registrará el trabajo, preparará el presupuesto y actualizará el avance.
 - **Cliente:** seguirá la orden desde un enlace sin crear una cuenta. Para aprobar o rechazar el presupuesto deberá confirmar su decisión con un código SMS.
 
-Esta es la ruta prevista para una orden cuyo presupuesto se aprueba:
+**Si se aprueba:** recibido → en diagnóstico → esperando aprobación → en reparación → listo para entregar → entregado. **Si se rechaza:** se registra el rechazo y no comienza la reparación.
+
+El diagrama muestra ambas rutas del recorrido previsto:
 
 ```mermaid
-flowchart LR
+flowchart TB
+  accTitle: Recorrido previsto de una orden de servicio en Roda
+  accDescr: Una orden pasa por recepción, diagnóstico y aprobación. Si el cliente aprueba el presupuesto con un código SMS, avanza por reparación hasta entrega. Si rechaza, se registra el rechazo y no comienza la reparación.
   A["Recibido"] --> B["En diagnóstico"] --> C["Esperando aprobación"]
-  C -->|"Presupuesto aprobado"| D["En reparación"]
-  D --> E["Listo para entregar"] --> F["Entregado"]
+  C --> D{"Decisión con código SMS"}
+  D -->|"Aprueba"| E["En reparación"]
+  D -->|"Rechaza"| X["Rechazo registrado"]
+  E --> F["Listo para entregar"] --> G["Entregado"]
+  classDef stage fill:#292E35,color:#FFFFFF,stroke:#808A96;
+  classDef decision fill:#F2AE1C,color:#1C1F24,stroke:#B77800;
+  classDef outcome fill:#3B3030,color:#FFFFFF,stroke:#A57878;
+  class A,B,C,E,F,G stage;
+  class D decision;
+  class X outcome;
 ```
 
 ## Funcionalidades principales
