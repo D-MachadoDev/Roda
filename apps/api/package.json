@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "pnpm run build && node dist/index.js",
+    "start": "pnpm run build && node --experimental-sqlite dist/index.js",
     "test": "vitest run --execArgv=--experimental-sqlite",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
