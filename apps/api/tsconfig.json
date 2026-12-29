@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": "src",
+    "outDir": "dist",
+    // El servidor necesita JavaScript para arrancar con Node. Solo se genera si pasa el chequeo.
+    "noEmit": false,
+    "noEmitOnError": true
+  },
+  "include": ["src"]
+}
