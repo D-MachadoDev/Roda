@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Usa la biblioteca estándar para compartir código entre el navegador y el servidor.
+    "lib": ["ES2023"]
+  },
+  "include": ["src"]
+}

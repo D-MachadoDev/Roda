@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    // Usa las reglas de módulos de Node para que los imports funcionen al ejecutar el código.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Avisa si falta un tipo o si usamos un valor que podría estar ausente.
+    "strict": true,
+    // Obliga a tener en cuenta que una posición del arreglo o una clave puede no existir.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    // Permite que los campos opcionales de un formulario lleguen como `undefined`.
+    "exactOptionalPropertyTypes": false,
+    // Usa `import type` para que las referencias a tipos no se carguen al ejecutar el código.
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    // Acelera la revisión al saltarse la comprobación interna de los archivos de tipos.
+    "skipLibCheck": true,
+    // Revisa los tipos sin generar archivos. El empaquetado queda a cargo de otras herramientas.
+    "noEmit": true
+  }
+}

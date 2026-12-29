@@ -1,0 +1,87 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  // Respeta .gitignore para no revisar archivos locales ni generados
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    // Excluye carpetas de salida y dependencias para mantener rápido el chequeo
+    "includes": ["**", "!**/dist", "!**/node_modules", "!**/.wrangler"]
+  },
+  // Formato uniforme en todo el repo para evitar ruido en las revisiones
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always"
+    }
+  },
+  "css": {
+    "parser": {
+      // Permite directivas propias de Tailwind CSS v4 sin falsos errores
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        // Previene errores comunes de hooks en React desde el editor
+        "useExhaustiveDependencies": "error",
+        "useHookAtTopLevel": "error"
+      },
+      "style": {
+        // Exige `import type` para no incluir tipos por accidente en el JS final
+        "useImportType": "error"
+      },
+      "suspicious": {
+        // Prohíbe `any` para mantener un contrato estricto entre backend y frontend
+        "noExplicitAny": "error",
+        // Evita dejar `console.log` de depuración; solo permite avisos y errores reales
+        "noConsole": {
+          "level": "error",
+          "options": {
+            "allow": ["warn", "error"]
+          }
+        }
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        // Ofrece el mismo orden de imports a todo el equipo para reducir cambios de estilo
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // El Service Worker corre en segundo plano y usa globales propios fuera de `window`
+      "includes": ["apps/web/public/sw.js"],
+      "javascript": {
+        "globals": ["self", "caches", "clients", "fetch", "Response", "Request", "URL"]
+      }
+    },
+    {
+      // Los scripts y las pruebas en __tests__ pueden mostrar diagnósticos en la terminal
+      "includes": ["scripts/**", "**/__tests__/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    }
+  ]
+}
