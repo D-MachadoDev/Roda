@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img src="assets/roda-readme-hero.svg" alt="Esquema visual: una orden pasa por recepción, decisión y entrega" width="1000">
+  <img src="assets/roda-readme-cover.png" alt="Ilustración conceptual de Roda: el taller gestiona órdenes de distintos equipos y el cliente consulta el presupuesto desde su celular" width="1000">
 </p>
 
-<p align="center">Recepción → decisión sobre el presupuesto → entrega</p>
+<p align="center"><em>Concepto visual del primer flujo: una orden compartida entre taller y cliente.</em></p>
 
 ## Qué es Roda y para quién sirve
 
