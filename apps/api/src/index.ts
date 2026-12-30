@@ -30,4 +30,5 @@ process.on("SIGTERM", shutdown);
 
 server.listen(port, host, () => {
   process.stdout.write(`Roda API escuchando en http://${host}:${port}\n`);
+  if (process.connected) process.send?.("roda:api-listening");
 });
