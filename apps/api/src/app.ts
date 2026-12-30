@@ -1,5 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { formatValidationErrors, loginSchema, registerSchema } from "@roda/shared";
+import {
+  createOrderSchema,
+  formatValidationErrors,
+  loginSchema,
+  registerSchema,
+} from "@roda/shared";
 import {
   buildClearSessionCookie,
   buildSessionCookie,
@@ -12,6 +17,7 @@ import {
 import type { LocalDatabase } from "./db/client.js";
 import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
+import { createOrder } from "./orders/service.js";
 
 export interface ApiServerOptions {
   database?: LocalDatabase;
@@ -112,6 +118,42 @@ async function handleRequest(
     const rawToken = cookies.get(SESSION_COOKIE_NAME);
     revokeSession(options.database, rawToken);
     sendJson(response, 200, { ok: true }, { "Set-Cookie": buildClearSessionCookie(isProduction) });
+    return;
+  }
+
+  if (options.database && request.method === "POST" && pathname === "/api/orders") {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (rawToken && rawToken.length > 0) {
+        headers["Set-Cookie"] = buildClearSessionCookie(isProduction);
+      }
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    const body = await readJsonBody(request);
+    if (!body.ok) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (body.status === 413) {
+        headers.Connection = "close";
+      }
+      sendJson(response, body.status, { message: body.message }, headers);
+      return;
+    }
+
+    const parsed = createOrderSchema.safeParse(body.value);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error), {
+        "Cache-Control": "no-store",
+      });
+      return;
+    }
+
+    const order = createOrder(options.database, session.workshop.id, parsed.data);
+    sendJson(response, 201, order, { "Cache-Control": "no-store" });
     return;
   }
 
