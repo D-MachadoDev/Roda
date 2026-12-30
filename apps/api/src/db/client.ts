@@ -81,6 +81,10 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_order_status_events_order
     ON order_status_events(order_id);
+
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_order_status_events_order_request
+    ON order_status_events(order_id, client_request_id)
+    WHERE client_request_id IS NOT NULL;
 `;
 
 export function initDatabase(sqlite: DatabaseSync): void {

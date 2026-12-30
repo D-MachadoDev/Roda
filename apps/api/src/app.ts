@@ -5,6 +5,7 @@ import {
   listOrdersQuerySchema,
   loginSchema,
   registerSchema,
+  updateOrderStatusSchema,
 } from "@roda/shared";
 import {
   buildClearSessionCookie,
@@ -18,7 +19,7 @@ import {
 import type { LocalDatabase } from "./db/client.js";
 import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
-import { createOrder, getOrderDetail, listOrders } from "./orders/service.js";
+import { createOrder, getOrderDetail, listOrders, updateOrderStatus } from "./orders/service.js";
 
 export interface ApiServerOptions {
   database?: LocalDatabase;
@@ -208,6 +209,74 @@ async function handleRequest(
     }
 
     sendJson(response, 200, order, { "Cache-Control": "no-store" });
+    return;
+  }
+
+  const orderStatusMatch = pathname?.match(/^\/api\/orders\/([^/]+)\/status$/);
+  if (options.database && request.method === "PATCH" && orderStatusMatch?.[1]) {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (rawToken && rawToken.length > 0) {
+        headers["Set-Cookie"] = buildClearSessionCookie(isProduction);
+      }
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    const body = await readJsonBody(request);
+    if (!body.ok) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (body.status === 413) {
+        headers.Connection = "close";
+      }
+      sendJson(response, body.status, { message: body.message }, headers);
+      return;
+    }
+
+    const parsed = updateOrderStatusSchema.safeParse(body.value);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error), {
+        "Cache-Control": "no-store",
+      });
+      return;
+    }
+
+    const allowSimulatedErrors = !isProduction && process.env.ALLOW_SIMULATED_ERRORS === "true";
+    const searchParams = new URL(request.url ?? "/", "http://127.0.0.1").searchParams;
+    const wantsSimulatedError =
+      request.headers["x-simulate-error"] === "500" || searchParams.get("simulateError") === "500";
+    if (allowSimulatedErrors && wantsSimulatedError) {
+      sendJson(
+        response,
+        500,
+        {
+          message: "Error simulado del servidor al actualizar el estado. No se guardó el cambio.",
+        },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    const orderId = decodeURIComponent(orderStatusMatch[1]);
+    const result = updateOrderStatus(options.database, session.workshop.id, orderId, parsed.data);
+    if (!result.ok) {
+      sendJson(
+        response,
+        result.status,
+        {
+          ...(result.code ? { code: result.code } : {}),
+          message: result.message,
+          ...(result.currentOrder ? { currentOrder: result.currentOrder } : {}),
+        },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    sendJson(response, 200, result.order, { "Cache-Control": "no-store" });
     return;
   }
 

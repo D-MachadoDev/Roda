@@ -6,6 +6,7 @@ import {
   type CreateOrderParsed,
   calculateBudgetTotalCop,
   canonicalBudgetPayload,
+  isBudgetGatedStatus,
   type ListOrdersQueryParsed,
   ORDER_STATUSES,
   type OrderDetail,
@@ -13,6 +14,7 @@ import {
   type OrderStatusEventDTO,
   type OrderSummary,
   type PaginatedOrdersResponse,
+  type UpdateOrderStatusInput,
 } from "@roda/shared";
 import type { LocalDatabase } from "../db/client.js";
 
@@ -331,6 +333,133 @@ export function getOrderDetail(
     return null;
   }
   return buildOrderDetail(database, row);
+}
+
+export type UpdateOrderStatusResult =
+  | { ok: true; order: OrderDetail }
+  | {
+      ok: false;
+      status: 404 | 409 | 428;
+      code?: "ORDER_VERSION_REQUIRED" | "ORDER_STATUS_CONFLICT" | "BUDGET_APPROVAL_REQUIRED";
+      message: string;
+      currentOrder?: OrderDetail;
+    };
+
+export function updateOrderStatus(
+  database: LocalDatabase,
+  workshopId: string,
+  orderId: string,
+  input: UpdateOrderStatusInput,
+): UpdateOrderStatusResult {
+  const now = new Date().toISOString();
+  const eventId = randomUUID();
+  let committed = false;
+
+  database.sqlite.exec("BEGIN IMMEDIATE");
+  try {
+    // Relee la orden y los conceptos dentro de BEGIN IMMEDIATE para evitar datos viejos.
+    const existing = findOwnedOrderRow(database, orderId, workshopId);
+    if (!existing) {
+      return { ok: false, status: 404, message: "Orden no encontrada." };
+    }
+
+    const currentOrder = buildOrderDetail(database, existing);
+
+    // Reintento idempotente: se consulta antes de expectedVersion y dentro del ámbito del taller.
+    if (input.clientRequestId) {
+      const priorEvent = database.sqlite
+        .prepare(
+          `SELECT id FROM order_status_events
+           WHERE order_id = ? AND client_request_id = ?
+           LIMIT 1`,
+        )
+        .get(orderId, input.clientRequestId) as { id: string } | undefined;
+      if (priorEvent) {
+        return { ok: true, order: currentOrder };
+      }
+    }
+
+    if (input.expectedVersion === undefined) {
+      return {
+        ok: false,
+        status: 428,
+        code: "ORDER_VERSION_REQUIRED",
+        message:
+          "Falta la versión actual de la orden. Recarga la página antes de cambiar el estado.",
+        currentOrder,
+      };
+    }
+
+    if (existing.version !== input.expectedVersion) {
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_STATUS_CONFLICT",
+        message: "La orden cambió en otro dispositivo o pestaña antes de guardar tu cambio.",
+        currentOrder,
+      };
+    }
+
+    if (existing.status === input.status && !input.note) {
+      return { ok: true, order: currentOrder };
+    }
+
+    if (
+      isBudgetGatedStatus(input.status) &&
+      currentOrder.budgetVerificationState !== "approved_verified"
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        code: "BUDGET_APPROVAL_REQUIRED",
+        message: "No puedes avanzar a esta etapa sin el presupuesto aprobado.",
+        currentOrder,
+      };
+    }
+
+    const updateInfo = database.sqlite
+      .prepare(
+        `UPDATE orders
+         SET status = ?, version = version + 1, updated_at = ?
+         WHERE id = ? AND workshop_id = ? AND version = ?`,
+      )
+      .run(input.status, now, orderId, workshopId, input.expectedVersion);
+
+    if (updateInfo.changes === 0) {
+      const latest = findOwnedOrderRow(database, orderId, workshopId);
+      return {
+        ok: false,
+        status: 409,
+        code: "ORDER_STATUS_CONFLICT",
+        message: "La orden cambió en otro dispositivo o pestaña antes de guardar tu cambio.",
+        currentOrder: latest ? buildOrderDetail(database, latest) : undefined,
+      };
+    }
+
+    database.sqlite
+      .prepare(
+        `INSERT INTO order_status_events (id, order_id, status, note, client_request_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(eventId, orderId, input.status, input.note ?? null, input.clientRequestId ?? null, now);
+
+    database.sqlite.exec("COMMIT");
+    committed = true;
+
+    const updated = findOwnedOrderRow(database, orderId, workshopId);
+    if (!updated) {
+      throw new Error("No se pudo leer la orden actualizada.");
+    }
+    return { ok: true, order: buildOrderDetail(database, updated) };
+  } finally {
+    if (!committed) {
+      try {
+        database.sqlite.exec("ROLLBACK");
+      } catch {
+        // Transacción ya cerrada por el motor.
+      }
+    }
+  }
 }
 
 export function createOrder(
