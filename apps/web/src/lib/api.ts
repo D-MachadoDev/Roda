@@ -1,8 +1,10 @@
 import type {
   ApiValidationErrorResponse,
   CreateOrderInput,
+  ListOrdersQueryParsed,
   LoginInput,
   OrderDetail,
+  PaginatedOrdersResponse,
   RegisterInput,
   WorkshopPublicDTO,
 } from "@roda/shared";
@@ -142,4 +144,23 @@ export async function getOrderAttempt(
     }
     throw error;
   }
+}
+
+export async function listOrders(
+  query: ListOrdersQueryParsed,
+  signal?: AbortSignal,
+): Promise<PaginatedOrdersResponse> {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page));
+  params.set("pageSize", String(query.pageSize));
+  if (query.q) {
+    params.set("q", query.q);
+  }
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  return apiRequest<PaginatedOrdersResponse>(`/api/orders?${params.toString()}`, {
+    method: "GET",
+    signal,
+  });
 }

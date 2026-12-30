@@ -55,7 +55,7 @@ test("403 initial PUT on workshop switch clears new marker, revalidates /me, ann
   };
   const workshopAId = meA.workshop.id;
 
-  const newOrderBtn = pageA.getByRole("button", { name: "Nueva orden" });
+  const newOrderBtn = pageA.getByRole("button", { name: /^(Nueva|Crear) orden$/ });
   await newOrderBtn.focus();
   await pageA.keyboard.press("Enter");
   await expect(pageA.getByRole("heading", { name: "Nueva orden" })).toBeVisible();
@@ -115,7 +115,7 @@ test("403 preserves prior uncertain marker for Workshop A, isolates from B, and 
   };
   const workshopAId = meA.workshop.id;
 
-  await pageA.getByRole("button", { name: "Nueva orden" }).click();
+  await pageA.getByRole("button", { name: /^(Nueva|Crear) orden$/ }).click();
   await fillValidOrder(pageA, "Cliente Previo A");
 
   // First PUT succeeds on server, but response is aborted in browser -> uncertain marker for A
@@ -141,6 +141,17 @@ test("403 preserves prior uncertain marker for Workshop A, isolates from B, and 
   await pageB.getByRole("button", { name: "Cerrar sesión" }).click();
   await registerWorkshop(pageB, "Taller Previo B", "previo-b@demo.test");
 
+  const orderB = await pageB.request.post("/api/orders", {
+    data: {
+      customerName: "Cliente del taller B",
+      customerPhone: "3001234567",
+      equipmentLabel: "Monitor del taller B",
+      problemDescription: "El monitor dejó de encender.",
+      budgetItems: [{ description: "Diagnóstico", quantity: 1, unitPriceCop: 0 }],
+    },
+  });
+  expect(orderB.status()).toBe(201);
+
   // Tab 1 clicks Comprobar orden -> server returns 403
   const getPromise = pageA.waitForResponse(
     (res) => res.request().method() === "GET" && res.url().includes("/api/orders/attempts/"),
@@ -153,6 +164,10 @@ test("403 preserves prior uncertain marker for Workshop A, isolates from B, and 
   await expect(pageA.getByText("Taller Previo B")).toBeVisible();
   await expect(pageA.getByRole("button", { name: "Comprobar orden" })).toHaveCount(0);
 
+  await expect(pageA.getByRole("heading", { name: "Monitor del taller B" })).toBeVisible();
+  await expect(pageA.getByText("Cliente Previo A")).toHaveCount(0);
+  await expect(pageA.getByRole("alert")).toBeFocused();
+
   // Prior uncertain marker for A MUST still be preserved in sessionStorage
   const keysAfterSwitch = await readPendingKeys(pageA);
   expect(keysAfterSwitch[`roda:pending-order-attempt:${workshopAId}`]).toBe(storedKeyA);
@@ -162,7 +177,7 @@ test("403 preserves prior uncertain marker for Workshop A, isolates from B, and 
   await loginWorkshop(pageA, "previo-a@demo.test");
   await expect(pageA.getByRole("button", { name: "Comprobar orden" })).toBeVisible();
   await pageA.getByRole("button", { name: "Comprobar orden" }).click();
-  await expect(pageA.getByText("Cliente Previo A")).toBeVisible();
+  await expect(pageA.getByText(/registrada para Cliente Previo A/)).toBeVisible();
 
   // Marker cleared after recovery
   const keysFinal = await readPendingKeys(pageA);
@@ -178,7 +193,7 @@ test("focus lands on Nueva orden heading or first field when re-entering after 4
   await page.goto("/");
   await registerWorkshop(page, "Taller Foco", "foco@demo.test");
 
-  await page.getByRole("button", { name: "Nueva orden" }).click();
+  await page.getByRole("button", { name: /^(Nueva|Crear) orden$/ }).click();
   await fillValidOrder(page, "Cliente Foco");
 
   // Abort PUT without hitting server

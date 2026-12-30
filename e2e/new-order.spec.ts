@@ -20,7 +20,7 @@ test("resumes after reload on 404 with same key, resolves late 409 honestly, iso
   ).workshop;
 
   // --- Scenario 1: Double click sends only 1 PUT + PUT never sent + reload + GET 404 + Volver a ingresar los datos + late 409 ---
-  await page.getByRole("button", { name: "Nueva orden" }).click();
+  await page.getByRole("button", { name: /^(Nueva|Crear) orden$/ }).click();
   await page.getByLabel("Nombre del cliente").fill("Laura Original");
   await page.getByLabel("Celular del cliente").fill("3001234567");
   await page.getByLabel("Equipo o vehículo").fill("Bicicleta gravel");
@@ -99,7 +99,9 @@ test("resumes after reload on 404 with same key, resolves late 409 honestly, iso
   await page.getByRole("button", { name: "Crear orden" }).click();
 
   await expect(page.getByText("No se aplicaron tus cambios nuevos.")).toBeVisible();
-  await expect(page.getByText(lateOriginal.id)).toBeVisible();
+  await expect(
+    page.locator(".confirmation").getByText(lateOriginal.id, { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Laura Original")).toBeVisible();
   await expect(page.getByText("$ 0 COP")).toBeVisible();
   expect(reenterKey).toBe(firstKey);
@@ -173,7 +175,7 @@ test("resumes after reload on 404 with same key, resolves late 409 honestly, iso
   await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
   await page.getByRole("button", { name: "Registrar taller" }).click();
   await expect(page.getByText("Registraste Taller B en Roda.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Nueva orden" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Crear orden", exact: true })).toBeVisible();
   await expect(page.getByText("Hay un envío de orden sin confirmar")).toHaveCount(0);
 
   // Logout B and log back in as A -> A still sees its pending key and recovers Carlos Ruiz
@@ -188,7 +190,9 @@ test("resumes after reload on 404 with same key, resolves late 409 honestly, iso
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Comprobar orden" }).click();
-  await expect(page.getByText(secondOrderId)).toBeVisible();
+  await expect(
+    page.locator(".confirmation").getByText(secondOrderId, { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Carlos Ruiz")).toBeVisible();
   await expect(page.getByText("$ 50.000 COP")).toBeVisible();
   expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);

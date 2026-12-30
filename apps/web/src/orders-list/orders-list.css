@@ -1,0 +1,174 @@
+main:has(> .roda-orders) {
+  width: min(100%, 66rem);
+}
+.roda-orders {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.roda-orders :where(header, nav, .orders-applied, .orders-message) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.roda-orders button {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 1rem;
+}
+.roda-orders button:disabled {
+  background: var(--roda-ground);
+  border-color: var(--roda-rule);
+  color: var(--roda-muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+.roda-orders .orders-filters {
+  align-items: end;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.roda-orders .field {
+  min-width: 0;
+}
+.roda-orders input[type="search"] {
+  appearance: none;
+}
+.roda-orders select {
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--roda-muted);
+  border-radius: 5px;
+  padding: 0.5rem;
+  color: var(--roda-ink);
+  background: var(--roda-paper);
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.roda-orders .orders-select {
+  display: none;
+}
+.roda-orders .orders-compact summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0.5rem;
+  border: 1px solid var(--roda-muted);
+  border-radius: 5px;
+}
+.roda-orders .orders-compact fieldset {
+  gap: 4px;
+}
+.roda-orders .orders-compact label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+}
+.roda-orders .orders-compact input {
+  width: 1.125rem;
+  flex: none;
+  min-height: 0;
+  height: 1.125rem;
+  accent-color: var(--roda-header);
+  margin: 4px;
+}
+.roda-orders .orders-filters p {
+  grid-column: 1 / -1;
+}
+.roda-orders .orders-applied {
+  margin-top: 0.75rem;
+}
+.roda-orders .orders-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  border-top: 2px solid var(--roda-header);
+  padding-top: 1rem;
+}
+.roda-orders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roda-orders .orders-row {
+  border-top: 1px solid var(--roda-rule);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  padding-block: 1rem;
+}
+.roda-orders h2 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  margin: 0 0 4px;
+}
+.roda-orders .orders-row button,
+.roda-orders .orders-applied button,
+.roda-orders nav button:enabled {
+  background: var(--roda-paper);
+  color: var(--roda-header);
+}
+.roda-orders .orders-row button:hover,
+.roda-orders .orders-row button:focus-visible {
+  background: var(--roda-header);
+  color: var(--roda-paper);
+}
+.roda-orders .orders-placeholder span {
+  background: var(--roda-ground);
+  min-height: 2.75rem;
+  border-radius: 5px;
+}
+.roda-orders nav {
+  border-top: 1px solid var(--roda-rule);
+  padding-top: 1rem;
+}
+@container (min-width: 18rem) {
+  .roda-orders .orders-select {
+    display: grid;
+  }
+  .roda-orders .orders-compact {
+    display: none;
+  }
+}
+@container (min-width: 32rem) {
+  .roda-orders .orders-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .roda-orders .orders-row button {
+    justify-self: end;
+  }
+}
+@container (min-width: 45rem) {
+  .roda-orders .orders-filters {
+    grid-template-columns: minmax(0, 1fr) 16rem auto;
+  }
+  .roda-orders .orders-row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 9rem;
+    gap: 1rem;
+  }
+}
+#root:has(main > .roda-orders) {
+  align-items: start;
+}
+@container (max-width: 26rem) {
+  .roda-orders nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+  .roda-orders nav span {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+  }
+  .roda-orders nav button {
+    width: 100%;
+    padding-inline: 0.5rem;
+  }
+}

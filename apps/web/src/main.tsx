@@ -4,19 +4,21 @@ import {
   calculateBudgetTotalCop,
   createOrderSchema,
   formatValidationErrors,
+  type ListOrdersQueryParsed,
   loginSchema,
   type OrderDetail,
   type RegisterInput,
   registerSchema,
   type WorkshopPublicDTO,
 } from "@roda/shared";
-import { type FormEvent, StrictMode, useEffect, useRef, useState } from "react";
+import { type FormEvent, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ApiError,
   createOrderWithAttempt,
   fetchCurrentWorkshop,
   getOrderAttempt,
+  listOrders,
   loginWorkshop,
   logoutWorkshop,
   registerWorkshop,
@@ -28,6 +30,10 @@ import {
   type OrderLine,
   type OrderState,
 } from "./order/NewOrderForm";
+import { type OrdersFilters, OrdersList, type OrdersResult } from "./orders-list/OrdersList";
+
+const DEFAULT_ORDERS_QUERY: ListOrdersQueryParsed = { page: 1, pageSize: 10 };
+const EMPTY_ORDERS_FILTERS: OrdersFilters = { q: "", status: "" };
 
 const fields = [
   { name: "workshopName", label: "Nombre del taller", type: "text", autoComplete: "organization" },
@@ -153,6 +159,11 @@ function WorkshopAccess() {
   const [storedCheckStatus, setStoredCheckStatus] = useState<
     "idle" | "checking" | "notVisible" | "error"
   >("idle");
+  const [ordersReloadTick, setOrdersReloadTick] = useState(0);
+  const [ordersResult, setOrdersResult] = useState<OrdersResult>({ kind: "loading" });
+  const [detailNotice, setDetailNotice] = useState<string | null>(null);
+  const activeWorkshopIdRef = useRef<string | null>(null);
+  const ordersRequestRef = useRef(0);
   const attemptKeyRef = useRef<string | null>(null);
   const pendingAttemptRef = useRef<PendingAttempt | null>(null);
   const orderInFlightRef = useRef(false);
@@ -205,7 +216,18 @@ function WorkshopAccess() {
     setView({ state: "ready" });
   }
 
-  function clearInMemoryOrderFlow() {
+  const isOrdersView =
+    view.state === "current" ||
+    view.state === "success" ||
+    view.state === "leaving" ||
+    view.state === "logoutError";
+  const activeWorkshopId = isOrdersView ? view.workshop.id : null;
+
+  const clearInMemoryOrderFlow = useCallback(() => {
+    activeWorkshopIdRef.current = null;
+    ordersRequestRef.current += 1;
+    setOrdersResult({ kind: "loading" });
+    setDetailNotice(null);
     attemptKeyRef.current = null;
     pendingAttemptRef.current = null;
     setPendingAttempt(null);
@@ -213,7 +235,57 @@ function WorkshopAccess() {
     setStoredCheckStatus("idle");
     setDraft(createInitialDraft());
     setOrderState({ kind: "editing" });
-  }
+  }, []);
+
+  useEffect(() => {
+    activeWorkshopIdRef.current = activeWorkshopId;
+    if (!activeWorkshopId || ordersReloadTick < 0) {
+      ordersRequestRef.current += 1;
+      setOrdersResult({ kind: "loading" });
+      setDetailNotice(null);
+      return;
+    }
+
+    const requestId = ordersRequestRef.current + 1;
+    ordersRequestRef.current = requestId;
+    const controller = new AbortController();
+    setOrdersResult({ kind: "loading" });
+
+    listOrders(DEFAULT_ORDERS_QUERY, controller.signal)
+      .then((data) => {
+        if (
+          controller.signal.aborted ||
+          ordersRequestRef.current !== requestId ||
+          activeWorkshopIdRef.current !== activeWorkshopId
+        ) {
+          return;
+        }
+        setOrdersResult({ kind: "success", data });
+      })
+      .catch((error) => {
+        if (
+          controller.signal.aborted ||
+          ordersRequestRef.current !== requestId ||
+          activeWorkshopIdRef.current !== activeWorkshopId
+        ) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          clearInMemoryOrderFlow();
+          setMode("login");
+          setView({ state: "signedOut" });
+          return;
+        }
+        setOrdersResult({
+          kind: "error",
+          onRetry: () => setOrdersReloadTick((tick) => tick + 1),
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeWorkshopId, ordersReloadTick, clearInMemoryOrderFlow]);
 
   function clearOrderAttempt(workshopId?: string) {
     attemptKeyRef.current = null;
@@ -572,30 +644,32 @@ function WorkshopAccess() {
     pendingAttempt.notVisibleYet &&
     pendingAttempt.payload !== null;
 
+  const handleOpenOrder = useCallback((id: string) => {
+    setDetailNotice(`El detalle de la orden ${id} aún no está disponible en esta vista.`);
+  }, []);
+
   return (
     <main>
-      <header>
-        <img src="/roda-icon.svg" width="44" height="44" alt="" />
-        <div>
-          <h1
-            ref={isNewOrder ? newOrderHeadingRef : undefined}
-            tabIndex={isNewOrder ? -1 : undefined}
-          >
-            {isNewOrder ? "Nueva orden" : "Roda"}
-          </h1>
-          {view.state === "success" ? (
-            <p>Taller registrado</p>
-          ) : view.state === "orderCreated" ? (
-            <p>Orden registrada</p>
-          ) : isNewOrder ? (
-            <p>{view.workshop.workshopName}</p>
-          ) : "workshop" in view ? (
-            <p>Tu taller</p>
-          ) : view.state === "loading" || view.state === "unavailable" ? null : (
-            <p>Acceso al taller</p>
-          )}
-        </div>
-      </header>
+      {!isOrdersView && (
+        <header>
+          <img src="/roda-icon.svg" width="44" height="44" alt="" />
+          <div>
+            <h1
+              ref={isNewOrder ? newOrderHeadingRef : undefined}
+              tabIndex={isNewOrder ? -1 : undefined}
+            >
+              {isNewOrder ? "Nueva orden" : "Roda"}
+            </h1>
+            {view.state === "orderCreated" ? (
+              <p>Orden registrada</p>
+            ) : isNewOrder ? (
+              <p>{view.workshop.workshopName}</p>
+            ) : view.state === "loading" || view.state === "unavailable" ? null : (
+              <p>Acceso al taller</p>
+            )}
+          </div>
+        </header>
+      )}
       {isNewOrder ? (
         <>
           <NewOrderForm
@@ -698,19 +772,33 @@ function WorkshopAccess() {
         </>
       ) : "workshop" in view ? (
         <>
-          <p
-            className="confirmation"
-            ref={view.state === "logoutError" || view.sessionNotice ? undefined : feedback}
-            tabIndex={-1}
-          >
-            {view.state === "success" ? (
-              <>
-                Registraste <strong>{view.workshop.workshopName}</strong> en Roda.
-              </>
-            ) : (
-              <strong>{view.workshop.workshopName}</strong>
-            )}
-          </p>
+          <div className="workshop-bar">
+            <div className="workshop-bar-id">
+              <img src="/roda-icon.svg" width="32" height="32" alt="" />
+              <p
+                className="confirmation"
+                ref={view.state === "logoutError" || view.sessionNotice ? undefined : feedback}
+                tabIndex={-1}
+              >
+                {view.state === "success" ? (
+                  <>
+                    Registraste <strong>{view.workshop.workshopName}</strong> en Roda.
+                  </>
+                ) : (
+                  <>
+                    Tu taller · <strong>{view.workshop.workshopName}</strong>
+                  </>
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={view.state === "leaving"}
+              onClick={() => leave(view.workshop)}
+            >
+              {view.state === "leaving" ? "Cerrando sesión…" : "Cerrar sesión"}
+            </button>
+          </div>
           {view.sessionNotice && (
             <p role="alert" className="error" ref={feedback} tabIndex={-1}>
               {view.sessionNotice}
@@ -721,8 +809,8 @@ function WorkshopAccess() {
               No pudimos confirmar el cierre de sesión. Inténtalo de nuevo.
             </p>
           )}
-          {storedPendingKey ? (
-            <>
+          {storedPendingKey && (
+            <div className="pending-attempt-box">
               <p role="status">
                 {storedCheckStatus === "checking"
                   ? "Comprobando el intento anterior…"
@@ -732,35 +820,42 @@ function WorkshopAccess() {
                       ? "No pudimos comprobar el intento anterior. Inténtalo de nuevo antes de crear otra orden."
                       : "Hay un envío de orden sin confirmar en esta pestaña. Compruébalo antes de crear otra orden."}
               </p>
-              <button
-                type="button"
-                disabled={storedCheckStatus === "checking"}
-                onClick={() => void checkStoredAttempt(view.workshop)}
-              >
-                Comprobar orden
-              </button>
-              {storedCheckStatus === "notVisible" && (
-                <button type="button" onClick={() => reenterOrderWithStoredKey(view.workshop)}>
-                  Volver a ingresar los datos
+              <div className="pending-attempt-actions">
+                <button
+                  type="button"
+                  disabled={storedCheckStatus === "checking"}
+                  onClick={() => void checkStoredAttempt(view.workshop)}
+                >
+                  Comprobar orden
                 </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={view.state === "leaving"}
-              onClick={() => openNewOrder(view.workshop)}
-            >
-              Nueva orden
-            </button>
+                {storedCheckStatus === "notVisible" && (
+                  <button type="button" onClick={() => reenterOrderWithStoredKey(view.workshop)}>
+                    Volver a ingresar los datos
+                  </button>
+                )}
+              </div>
+            </div>
           )}
-          <button
-            type="button"
-            disabled={view.state === "leaving"}
-            onClick={() => leave(view.workshop)}
-          >
-            {view.state === "leaving" ? "Cerrando sesión…" : "Cerrar sesión"}
-          </button>
+          {detailNotice && (
+            <p role="status" className="pending-attempt-box">
+              {detailNotice}
+            </p>
+          )}
+          <OrdersList
+            query={DEFAULT_ORDERS_QUERY}
+            draft={EMPTY_ORDERS_FILTERS}
+            result={ordersResult}
+            onDraft={() => {}}
+            onSearch={() => setOrdersReloadTick((tick) => tick + 1)}
+            onClear={() => setOrdersReloadTick((tick) => tick + 1)}
+            onPage={() => setOrdersReloadTick((tick) => tick + 1)}
+            onOpen={handleOpenOrder}
+            onCreate={
+              storedPendingKey || view.state === "leaving"
+                ? undefined
+                : () => openNewOrder(view.workshop)
+            }
+          />
         </>
       ) : (
         <>

@@ -140,3 +140,41 @@ input[aria-invalid="true"] {
   text-decoration: underline;
   text-underline-offset: 0.25em;
 }
+.workshop-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.workshop-bar-id {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.workshop-bar button {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 1rem;
+  background: var(--roda-paper);
+  color: var(--roda-header);
+}
+.pending-attempt-box {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--roda-rule);
+  border-radius: 5px;
+  background: var(--roda-ground);
+}
+.pending-attempt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.pending-attempt-actions button {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 1rem;
+}
