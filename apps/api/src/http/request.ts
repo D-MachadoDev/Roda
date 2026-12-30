@@ -102,3 +102,27 @@ export async function readJsonBody(
     request.on("error", onError);
   });
 }
+
+export function parseCookies(cookieHeader: string | undefined): Map<string, string> {
+  const cookies = new Map<string, string>();
+  if (!cookieHeader) {
+    return cookies;
+  }
+  for (const pair of cookieHeader.split(";")) {
+    const idx = pair.indexOf("=");
+    if (idx === -1) {
+      continue;
+    }
+    const name = pair.slice(0, idx).trim();
+    const rawValue = pair.slice(idx + 1).trim();
+    if (!name) {
+      continue;
+    }
+    try {
+      cookies.set(name, decodeURIComponent(rawValue));
+    } catch {
+      cookies.set(name, rawValue);
+    }
+  }
+  return cookies;
+}

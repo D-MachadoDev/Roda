@@ -1,8 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { formatValidationErrors, registerSchema } from "@roda/shared";
-import { buildSessionCookie, registerWorkshop } from "./auth/service.js";
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  lookupSession,
+  registerWorkshop,
+  SESSION_COOKIE_NAME,
+} from "./auth/service.js";
 import type { LocalDatabase } from "./db/client.js";
-import { readJsonBody } from "./http/request.js";
+import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
 
 export interface ApiServerOptions {
@@ -50,6 +56,23 @@ async function handleRequest(
       { workshop: result.workshop },
       { "Set-Cookie": buildSessionCookie(result.sessionToken, isProduction) },
     );
+    return;
+  }
+
+  if (options.database && request.method === "GET" && pathname === "/api/auth/me") {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers =
+        rawToken && rawToken.length > 0
+          ? { "Set-Cookie": buildClearSessionCookie(isProduction) }
+          : undefined;
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    sendJson(response, 200, { workshop: session.workshop });
     return;
   }
 

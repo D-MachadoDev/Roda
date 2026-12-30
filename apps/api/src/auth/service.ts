@@ -51,6 +51,73 @@ export function buildSessionCookie(token: string, secure: boolean): string {
   return parts.join("; ");
 }
 
+export function buildClearSessionCookie(secure: boolean): string {
+  const parts = [`${SESSION_COOKIE_NAME}=`, "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=0"];
+  if (secure) {
+    parts.push("Secure");
+  }
+  return parts.join("; ");
+}
+
+export interface SessionLookupResult {
+  sessionId: string;
+  workshop: WorkshopPublicDTO;
+}
+
+export function lookupSession(
+  database: LocalDatabase,
+  rawToken: string | undefined,
+): SessionLookupResult | null {
+  if (!rawToken || rawToken.trim().length === 0) {
+    return null;
+  }
+
+  const tokenHash = hashSessionToken(rawToken);
+  const row = database.sqlite
+    .prepare(
+      `SELECT
+        s.id AS session_id,
+        s.expires_at AS expires_at,
+        w.id AS workshop_id,
+        w.workshop_name AS workshop_name,
+        w.email AS email,
+        w.created_at AS created_at
+      FROM sessions s
+      INNER JOIN workshops w ON w.id = s.workshop_id
+      WHERE s.token_hash = ?
+      LIMIT 1`,
+    )
+    .get(tokenHash) as
+    | {
+        session_id: string;
+        expires_at: string;
+        workshop_id: string;
+        workshop_name: string;
+        email: string;
+        created_at: string;
+      }
+    | undefined;
+
+  if (!row) {
+    return null;
+  }
+
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    database.sqlite.prepare("DELETE FROM sessions WHERE id = ?").run(row.session_id);
+    return null;
+  }
+
+  return {
+    sessionId: row.session_id,
+    workshop: {
+      id: row.workshop_id,
+      workshopName: row.workshop_name,
+      email: row.email,
+      createdAt: row.created_at,
+    },
+  };
+}
+
 export type RegisterWorkshopResult =
   | { ok: true; workshop: WorkshopPublicDTO; sessionToken: string }
   | { ok: false; status: 409; message: string };
