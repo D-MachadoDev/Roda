@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { formatValidationErrors, registerSchema } from "@roda/shared";
+import { formatValidationErrors, loginSchema, registerSchema } from "@roda/shared";
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  loginWorkshop,
   lookupSession,
   registerWorkshop,
   SESSION_COOKIE_NAME,
@@ -53,6 +54,35 @@ async function handleRequest(
     sendJson(
       response,
       201,
+      { workshop: result.workshop },
+      { "Set-Cookie": buildSessionCookie(result.sessionToken, isProduction) },
+    );
+    return;
+  }
+
+  if (options.database && request.method === "POST" && pathname === "/api/auth/login") {
+    const body = await readJsonBody(request);
+    if (!body.ok) {
+      const headers = body.status === 413 ? { Connection: "close" } : undefined;
+      sendJson(response, body.status, { message: body.message }, headers);
+      return;
+    }
+
+    const parsed = loginSchema.safeParse(body.value);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error));
+      return;
+    }
+
+    const result = await loginWorkshop(options.database, parsed.data);
+    if (!result.ok) {
+      sendJson(response, result.status, { message: result.message });
+      return;
+    }
+
+    sendJson(
+      response,
+      200,
       { workshop: result.workshop },
       { "Set-Cookie": buildSessionCookie(result.sessionToken, isProduction) },
     );

@@ -1,6 +1,6 @@
-import { createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import type { RegisterInput, WorkshopPublicDTO } from "@roda/shared";
+import type { LoginInput, RegisterInput, WorkshopPublicDTO } from "@roda/shared";
 import type { LocalDatabase } from "../db/client.js";
 
 export const SESSION_COOKIE_NAME = "roda_session";
@@ -19,6 +19,41 @@ async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SCRYPT_SALT_BYTES).toString("hex");
   const derived = (await scryptAsync(password, salt, SCRYPT_KEY_LENGTH)).toString("hex");
   return `scrypt:${salt}:${derived}`;
+}
+
+async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const parts = storedHash.split(":");
+  if (parts.length !== 3) {
+    return false;
+  }
+  const [algorithm, salt, expectedHex] = parts;
+  if (algorithm !== "scrypt" || !salt || !expectedHex) {
+    return false;
+  }
+
+  const expected = Buffer.from(expectedHex, "hex");
+  if (expected.length !== SCRYPT_KEY_LENGTH) {
+    return false;
+  }
+
+  const actual = await scryptAsync(password, salt, SCRYPT_KEY_LENGTH);
+  return timingSafeEqual(actual, expected);
+}
+
+function createSession(database: LocalDatabase, workshopId: string, now: Date): string {
+  const sessionId = randomUUID();
+  const sessionToken = generateSessionToken();
+  const tokenHash = hashSessionToken(sessionToken);
+  const createdAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+
+  database.sqlite
+    .prepare(
+      "INSERT INTO sessions (id, workshop_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .run(sessionId, workshopId, tokenHash, expiresAt, createdAt);
+
+  return sessionToken;
 }
 
 function generateSessionToken(): string {
@@ -128,13 +163,10 @@ export async function registerWorkshop(
 ): Promise<RegisterWorkshopResult> {
   const { workshopName, email, password } = input;
   const workshopId = randomUUID();
-  const sessionId = randomUUID();
-  const sessionToken = generateSessionToken();
-  const tokenHash = hashSessionToken(sessionToken);
   const passwordHash = await hashPassword(password);
   const now = new Date();
   const createdAt = now.toISOString();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  let sessionToken: string;
 
   database.sqlite.exec("BEGIN IMMEDIATE");
   try {
@@ -144,11 +176,7 @@ export async function registerWorkshop(
       )
       .run(workshopId, workshopName, email, passwordHash, createdAt);
 
-    database.sqlite
-      .prepare(
-        "INSERT INTO sessions (id, workshop_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(sessionId, workshopId, tokenHash, expiresAt, createdAt);
+    sessionToken = createSession(database, workshopId, now);
 
     database.sqlite.exec("COMMIT");
   } catch (error) {
@@ -175,6 +203,52 @@ export async function registerWorkshop(
       workshopName,
       email,
       createdAt,
+    },
+    sessionToken,
+  };
+}
+
+export type LoginWorkshopResult =
+  | { ok: true; workshop: WorkshopPublicDTO; sessionToken: string }
+  | { ok: false; status: 401; message: string };
+
+export async function loginWorkshop(
+  database: LocalDatabase,
+  input: LoginInput,
+): Promise<LoginWorkshopResult> {
+  const row = database.sqlite
+    .prepare(
+      `SELECT id, workshop_name, email, password_hash, created_at
+      FROM workshops
+      WHERE email = ?
+      LIMIT 1`,
+    )
+    .get(input.email) as
+    | {
+        id: string;
+        workshop_name: string;
+        email: string;
+        password_hash: string;
+        created_at: string;
+      }
+    | undefined;
+
+  if (!row || !(await verifyPassword(input.password, row.password_hash))) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Correo o contraseña incorrectos.",
+    };
+  }
+
+  const sessionToken = createSession(database, row.id, new Date());
+  return {
+    ok: true,
+    workshop: {
+      id: row.id,
+      workshopName: row.workshop_name,
+      email: row.email,
+      createdAt: row.created_at,
     },
     sessionToken,
   };
