@@ -100,7 +100,14 @@ test("opens private detail, retries, restores the filtered page and focus, and d
   try {
     const directPage = await direct.newPage();
     await directPage.goto(new URL(`/ordenes/${first.id}${filters}`, page.url()).href);
-    await expect(directPage.getByRole("heading", { name: "Equipo Uno" })).toBeVisible();
+    await expect(directPage.getByRole("heading", { name: "Equipo Uno" })).toBeFocused();
+    await directPage.keyboard.press("Shift+Tab");
+    await expect(directPage.getByRole("button", { name: "Volver al listado" })).toBeFocused();
+    await directPage.keyboard.press("Enter");
+    await expect(directPage).toHaveURL(`/${filters}`);
+    await expect(directPage.getByRole("region", { name: "Resultados" })).toBeFocused();
+    await expect(directPage.getByLabel("Buscar orden")).toHaveValue("Equipo");
+    await expect(directPage.getByText("2 órdenes · Página 2 de 2")).toBeVisible();
     const missing = directPage.waitForResponse("**/api/orders/OT-00000000");
     await directPage.goto(new URL(`/ordenes/OT-00000000${filters}`, page.url()).href);
     expect((await missing).status()).toBe(404);

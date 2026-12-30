@@ -21,6 +21,7 @@ function readListOrigin(): ListOrigin | null {
 
 export function useOrderDetailRoute(workshopId: string | null, resultsReady: boolean) {
   const [orderId, setOrderId] = useState(readOrderId);
+  const focusResultsOnReturn = useRef(false);
   const listOrigin = useRef<ListOrigin | null>(null);
 
   useEffect(() => {
@@ -36,7 +37,13 @@ export function useOrderDetailRoute(workshopId: string | null, resultsReady: boo
 
   useLayoutEffect(() => {
     const origin = listOrigin.current;
-    if (orderId || !workshopId || !origin || !resultsReady) return;
+    if (orderId || !workshopId || !resultsReady) return;
+    if (focusResultsOnReturn.current) {
+      focusResultsOnReturn.current = false;
+      document.querySelector<HTMLElement>(".orders-results")?.focus();
+      return;
+    }
+    if (!origin) return;
     listOrigin.current = null;
     if (origin.workshopId !== workshopId) return;
     const button = document.querySelector<HTMLButtonElement>(
@@ -69,6 +76,8 @@ export function useOrderDetailRoute(workshopId: string | null, resultsReady: boo
       window.history.back();
       return;
     }
+    listOrigin.current = null;
+    focusResultsOnReturn.current = true;
     window.history.replaceState({ ordersWorkshopId: workshopId }, "", `/${window.location.search}`);
     setOrderId(null);
   }
