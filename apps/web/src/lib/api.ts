@@ -6,6 +6,7 @@ import type {
   OrderDetail,
   PaginatedOrdersResponse,
   RegisterInput,
+  UpdateOrderStatusInput,
   WorkshopPublicDTO,
 } from "@roda/shared";
 
@@ -18,6 +19,7 @@ export class ApiError extends Error {
     message: string,
     fieldErrors: Record<string, string> = {},
     code?: string,
+    readonly currentOrder?: OrderDetail,
   ) {
     super(message);
     this.name = "ApiError";
@@ -29,7 +31,7 @@ export class ApiError extends Error {
 
 function isErrorPayload(
   value: unknown,
-): value is Partial<ApiValidationErrorResponse> & { code?: unknown } {
+): value is Partial<ApiValidationErrorResponse> & { code?: unknown; currentOrder?: OrderDetail } {
   return typeof value === "object" && value !== null;
 }
 
@@ -75,7 +77,7 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     const fieldErrors =
       payload.fieldErrors && typeof payload.fieldErrors === "object" ? payload.fieldErrors : {};
     const code = typeof payload.code === "string" ? payload.code : undefined;
-    throw new ApiError(response.status, message, fieldErrors, code);
+    throw new ApiError(response.status, message, fieldErrors, code, payload.currentOrder);
   }
 
   return data as T;
@@ -175,4 +177,15 @@ export async function getOrderDetail(
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+export async function updateOrderStatus(
+  orderId: OrderDetail["id"],
+  input: UpdateOrderStatusInput,
+): Promise<OrderDetail> {
+  return apiRequest<OrderDetail>(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(15_000),
+  });
 }

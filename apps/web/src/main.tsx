@@ -771,6 +771,7 @@ function WorkshopAccess() {
         <PrivateOrderDetail
           key={`${workshopId}:${orderId}`}
           orderId={orderId}
+          workshopId={workshopId}
           onBack={backToList}
           onSessionExpired={handleDetailSessionExpired}
         />

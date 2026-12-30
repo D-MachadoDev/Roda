@@ -1,4 +1,9 @@
-import { type BudgetVerificationState, ORDER_STATUS_LABELS, type OrderDetail } from "@roda/shared";
+import {
+  type BudgetVerificationState,
+  ORDER_STATUS_LABELS,
+  type OrderDetail,
+  type OrderStatus,
+} from "@roda/shared";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import "./order-detail.css";
 
@@ -24,6 +29,7 @@ export type DetailResult =
 export interface OrderDetailViewProps {
   result: DetailResult;
   onBack: () => void;
+  provisionalStatus?: OrderStatus;
   renderStage?: (order: OrderDetail) => ReactNode;
 }
 
@@ -64,7 +70,12 @@ function Budget({ order }: { order: OrderDetail }) {
   );
 }
 
-export function OrderDetailView({ result, onBack, renderStage }: OrderDetailViewProps) {
+export function OrderDetailView({
+  result,
+  onBack,
+  provisionalStatus,
+  renderStage,
+}: OrderDetailViewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const order = result.kind === "success" ? result.order : null;
   useLayoutEffect(() => {
@@ -112,7 +123,11 @@ export function OrderDetailView({ result, onBack, renderStage }: OrderDetailView
               Orden {order.id}
               {order.plateOrSerial && <> · Placa o serial: {order.plateOrSerial}</>}
             </p>
-            <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
+            <strong aria-live="polite">
+              {provisionalStatus
+                ? `${ORDER_STATUS_LABELS[provisionalStatus]} · Por confirmar`
+                : ORDER_STATUS_LABELS[order.status]}
+            </strong>
           </div>
           <section className="detail-intake">
             <div>

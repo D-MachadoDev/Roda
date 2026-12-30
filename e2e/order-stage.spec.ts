@@ -1,0 +1,287 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page, test } from "@playwright/test";
+import type { OrderDetail, UpdateOrderStatusInput } from "@roda/shared";
+
+async function createOrder(page: Page, name: string) {
+  const auth = await page.request.post("/api/auth/register", {
+    data: {
+      workshopName: "Taller Etapas",
+      email: `${name}@demo.test`,
+      password: "clave-sintetica-segura",
+    },
+  });
+  expect(auth.status()).toBe(201);
+  const created = await page.request.post("/api/orders", {
+    data: {
+      customerName: "Cliente sintético",
+      customerPhone: "3001234567",
+      equipmentLabel: "Equipo de prueba",
+      problemDescription: "El equipo no soporta carga.",
+      budgetItems: [{ description: "Diagnóstico", quantity: 1, unitPriceCop: 0 }],
+    },
+  });
+  expect(created.status()).toBe(201);
+  return (await created.json()) as OrderDetail;
+}
+
+async function readOrder(page: Page, id: string) {
+  const response = await page.request.get(`/api/orders/${id}`);
+  expect(response.status()).toBe(200);
+  return (await response.json()) as OrderDetail;
+}
+
+function stageLabel(page: Page) {
+  return page.locator(".detail-meta strong");
+}
+
+function history(page: Page) {
+  return page.locator(".roda-history li");
+}
+
+function stageNote(page: Page) {
+  return page.getByLabel("Nota para el historial");
+}
+
+test("stages optimistically, rolls back after the local 500, and saves once on retry", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.ALLOW_SIMULATED_ERRORS !== "true",
+    "El 500 preescritura requiere ALLOW_SIMULATED_ERRORS=true en el servidor local.",
+  );
+  const order = await createOrder(page, "stage-rollback");
+  const endpoint = `**/api/orders/${order.id}/status`;
+  const observed = Promise.withResolvers<UpdateOrderStatusInput>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  await page.route(endpoint, async (route) => {
+    calls += 1;
+    observed.resolve(route.request().postDataJSON());
+    const response = await route.fetch({
+      headers: { ...route.request().headers(), "x-simulate-error": "500" },
+    });
+    try {
+      expect(response.status()).toBe(500);
+      expect((await response.json()).code).toBe("ORDER_STATUS_SIMULATED_FAILURE");
+      await release.promise;
+      await route.fulfill({ response });
+    } finally {
+      await response.dispose();
+    }
+  });
+
+  await page.goto(`/ordenes/${order.id}`);
+  await expect(page.getByRole("heading", { name: "Cambiar etapa" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "En reparación" })).toBeDisabled();
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await stageNote(page).fill("x".repeat(501));
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(stageNote(page)).toHaveAttribute("aria-invalid", "true");
+  expect(calls).toBe(0);
+  await stageNote(page).fill("Revisar el adaptador.");
+  await expect(stageLabel(page)).toHaveText("Recibido");
+  await page.getByRole("button", { name: "Guardar cambio" }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
+
+  try {
+    const input = await observed.promise;
+    expect(input.expectedVersion).toBe(order.version);
+    expect(input.clientRequestId).toMatch(
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
+    );
+    await expect(stageLabel(page)).toHaveText("En diagnóstico · Por confirmar");
+    await expect(page.getByRole("button", { name: "Guardando…" })).toBeDisabled();
+    await expect(history(page)).toHaveCount(1);
+    expect(calls).toBe(1);
+  } finally {
+    release.resolve();
+  }
+
+  await expect(page.getByRole("alert")).toContainText("No se guardó el cambio");
+  await expect(stageLabel(page)).toHaveText("Recibido");
+  await expect(page.getByRole("radio", { name: "Recibido" })).toBeChecked();
+  await expect(stageNote(page)).toHaveValue("Revisar el adaptador.");
+  const before = await readOrder(page, order.id);
+  expect(before.status).toBe(order.status);
+  expect(before.version).toBe(order.version);
+  expect(before.statusHistory).toEqual(order.statusHistory);
+
+  await page.unroute(endpoint);
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(page.getByRole("status")).toContainText("Cambios guardados");
+  await expect(history(page).filter({ hasText: "Revisar el adaptador." })).toHaveCount(1);
+  await expect(stageNote(page)).toHaveValue("");
+  const after = await readOrder(page, order.id);
+  expect(after.status).toBe("diagnosing");
+  expect(after.version).toBe(2);
+  expect(after.statusHistory).toHaveLength(2);
+});
+
+test("uses the server version on conflict and obeys the approval gate on a zero budget", async ({
+  page,
+}) => {
+  const order = await createOrder(page, "stage-conflict");
+  const detailEndpoint = `**/api/orders/${order.id}`;
+  const patchPath = `/api/orders/${order.id}/status`;
+  await page.goto(`/ordenes/${order.id}`);
+  await expect(stageLabel(page)).toHaveText("Recibido");
+  expect(
+    (
+      await page.request.patch(patchPath, {
+        data: {
+          status: "awaiting_approval",
+          note: "Cambio de otra pestaña.",
+          expectedVersion: order.version,
+          clientRequestId: randomUUID(),
+        },
+      })
+    ).status(),
+  ).toBe(200);
+
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await stageNote(page).fill("Nota de esta pestaña.");
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(page.getByRole("alert")).toContainText("La orden cambió en otra sesión");
+  await expect(stageLabel(page)).toHaveText("Esperando aprobación");
+  await expect(history(page).filter({ hasText: "Cambio de otra pestaña." })).toHaveCount(1);
+  await expect(stageNote(page)).toHaveValue("Nota de esta pestaña.");
+
+  // Present a stale approval in the browser. The unchanged SQLite order still requires approval.
+  await page.route(detailEndpoint, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), budgetVerificationState: "approved_verified" },
+    });
+  });
+  await page.reload();
+  await page.getByRole("radio", { name: "En reparación" }).check();
+  await stageNote(page).fill("No debe guardarse hasta aprobación.");
+  const denial = page.waitForResponse(`**${patchPath}`);
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  const rejected = await denial;
+  expect(rejected.status()).toBe(409);
+  expect((await rejected.json()).code).toBe("BUDGET_APPROVAL_REQUIRED");
+  await expect(page.getByRole("alert")).toContainText("requiere aprobación");
+  await expect(page.getByRole("radio", { name: "En reparación" })).toBeDisabled();
+  await expect(stageLabel(page)).toHaveText("Esperando aprobación");
+  await expect(stageNote(page)).toHaveValue("No debe guardarse hasta aprobación.");
+  const after = await readOrder(page, order.id);
+  expect(after.budgetTotalCop).toBe(0);
+  expect(after.version).toBe(2);
+  expect(after.statusHistory).toHaveLength(2);
+});
+
+test("keeps an uncertain attempt across navigation and resolves it with the exact same PATCH", async ({
+  page,
+}) => {
+  const order = await createOrder(page, "stage-uncertain");
+  const endpoint = `**/api/orders/${order.id}/status`;
+  const attempts: UpdateOrderStatusInput[] = [];
+  await page.route(endpoint, async (route) => {
+    attempts.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    if (attempts.length === 1) {
+      await response.dispose();
+      await route.abort("connectionreset");
+    } else {
+      await route.fulfill({ response });
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /Abrir orden/ }).click();
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await stageNote(page).fill("Nota única después de un corte.");
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+  await expect(stageLabel(page)).toHaveText("Recibido");
+  await expect(stageNote(page)).toBeDisabled();
+  expect((await readOrder(page, order.id)).statusHistory).toHaveLength(2);
+  await page.getByRole("button", { name: "Volver al listado" }).click();
+  await page.getByRole("button", { name: /Abrir orden/ }).click();
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+  await expect(page.getByRole("button", { name: "Guardar nota" })).toBeDisabled();
+  expect(attempts).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
+  await expect(page.getByRole("status")).toContainText("Cambios guardados");
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  const after = await readOrder(page, order.id);
+  expect(after.version).toBe(2);
+  expect(after.statusHistory).toHaveLength(2);
+});
+
+test("an unchanged GET after a generic 500 keeps the same attempt after 401 and workshop switch", async ({
+  page,
+}) => {
+  const order = await createOrder(page, "stage-late");
+  const path = `/api/orders/${order.id}/status`;
+  const endpoint = `**${path}`;
+  const firstSent = Promise.withResolvers<UpdateOrderStatusInput>();
+  await page.route(
+    endpoint,
+    async (route) => {
+      firstSent.resolve(route.request().postDataJSON());
+      await route.fulfill({ status: 500, json: { message: "Error del servidor" } });
+    },
+    { times: 1 },
+  );
+
+  await page.goto(`/ordenes/${order.id}`);
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await stageNote(page).fill("Nota privada del primer taller.");
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+  const original = await firstSent.promise;
+  await page.reload();
+  await expect(stageLabel(page)).toHaveText("Recibido");
+  await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+  expect((await readOrder(page, order.id)).statusHistory).toHaveLength(1);
+  await expect(stageNote(page)).toBeDisabled();
+
+  // The browser stays on the old order while the session ends.
+  expect((await page.request.post("/api/auth/logout")).status()).toBe(200);
+  const expired = page.waitForResponse(endpoint);
+  await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
+  expect((await expired).status()).toBe(401);
+  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(stageNote(page)).toHaveCount(0);
+
+  await createOrder(page, "stage-other");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Orden no disponible" })).toBeVisible();
+  await expect(stageNote(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reenviar el mismo cambio" })).toHaveCount(0);
+
+  await page.request.post("/api/auth/logout");
+  expect(
+    (
+      await page.request.post("/api/auth/login", {
+        data: { email: "stage-late@demo.test", password: "clave-sintetica-segura" },
+      })
+    ).status(),
+  ).toBe(200);
+  await page.reload();
+  await expect(stageNote(page)).toHaveValue("Nota privada del primer taller.");
+  await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+
+  const resend = page.waitForRequest(endpoint);
+  await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
+  expect((await resend).postDataJSON()).toEqual(original);
+  await expect(page.getByRole("status")).toContainText("Cambios guardados");
+
+  // The original request finally reaches the server after the explicit retry.
+  const late = await page.request.patch(path, { data: original });
+  expect(late.status()).toBe(200);
+  const after = await readOrder(page, order.id);
+  expect(after.status).toBe("diagnosing");
+  expect(after.version).toBe(2);
+  expect(after.statusHistory).toHaveLength(2);
+});

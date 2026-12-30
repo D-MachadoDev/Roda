@@ -1,0 +1,70 @@
+.roda-stage fieldset {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.375rem 0.75rem;
+}
+.roda-stage legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  color: var(--roda-muted);
+}
+.roda-stage fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 1px solid var(--roda-rule);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.roda-stage fieldset label:has(:checked) {
+  border-color: var(--roda-header);
+  background: var(--roda-ground);
+  font-weight: 700;
+}
+.roda-stage fieldset label:has(:disabled) {
+  color: var(--roda-muted);
+  cursor: not-allowed;
+  background: var(--roda-ground);
+}
+.roda-stage fieldset label:has(:focus-visible) {
+  outline: 3px solid var(--roda-focus);
+  outline-offset: 2px;
+}
+.roda-stage input[type="radio"] {
+  margin: 0;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-height: 0;
+  accent-color: var(--roda-header);
+}
+.roda-stage textarea {
+  width: 100%;
+  min-height: 4rem;
+  resize: vertical;
+  padding: 0.5rem;
+  font: inherit;
+  font-weight: 400;
+  border-radius: 5px;
+  border: 1px solid var(--roda-muted);
+  color: var(--roda-ink);
+}
+.roda-stage textarea[aria-invalid="true"] {
+  border-color: #b42318;
+}
+.roda-stage button:disabled {
+  cursor: not-allowed;
+}
+.roda-history ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.roda-history p {
+  white-space: pre-wrap;
+}
+.roda-history time {
+  font-size: 0.9375rem;
+  color: var(--roda-muted);
+}

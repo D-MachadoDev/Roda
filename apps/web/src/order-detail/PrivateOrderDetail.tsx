@@ -2,14 +2,21 @@ import type { OrderDetail } from "@roda/shared";
 import { useEffect, useState } from "react";
 import { ApiError, getOrderDetail } from "../lib/api";
 import { type DetailResult, OrderDetailView } from "./OrderDetailView";
+import { OrderDetailWithStage } from "./OrderDetailWithStage";
 
 interface PrivateOrderDetailProps {
   orderId: OrderDetail["id"];
+  workshopId: string;
   onBack: () => void;
   onSessionExpired: () => void;
 }
 
-export function PrivateOrderDetail({ orderId, onBack, onSessionExpired }: PrivateOrderDetailProps) {
+export function PrivateOrderDetail({
+  orderId,
+  workshopId,
+  onBack,
+  onSessionExpired,
+}: PrivateOrderDetailProps) {
   const [result, setResult] = useState<DetailResult>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
 
@@ -39,5 +46,16 @@ export function PrivateOrderDetail({ orderId, onBack, onSessionExpired }: Privat
     return () => controller.abort();
   }, [orderId, onSessionExpired, retry]);
 
+  if (result.kind === "success") {
+    return (
+      <OrderDetailWithStage
+        initialOrder={result.order}
+        workshopId={workshopId}
+        onBack={onBack}
+        onSessionExpired={onSessionExpired}
+        onUnavailable={() => setResult({ kind: "unavailable" })}
+      />
+    );
+  }
   return <OrderDetailView result={result} onBack={onBack} />;
 }
