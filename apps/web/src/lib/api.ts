@@ -1,4 +1,9 @@
-import type { ApiValidationErrorResponse, RegisterInput, WorkshopPublicDTO } from "@roda/shared";
+import type {
+  ApiValidationErrorResponse,
+  LoginInput,
+  RegisterInput,
+  WorkshopPublicDTO,
+} from "@roda/shared";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -82,4 +87,18 @@ export async function registerWorkshop(input: RegisterInput): Promise<WorkshopPu
     body: JSON.stringify(input),
   });
   return res.workshop;
+}
+
+export async function loginWorkshop(input: LoginInput): Promise<WorkshopPublicDTO> {
+  const res = await apiRequest<{ workshop: WorkshopPublicDTO }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return res.workshop;
+}
+
+export async function logoutWorkshop(): Promise<void> {
+  await apiRequest<{ ok: boolean }>("/api/auth/logout", {
+    method: "POST",
+  });
 }

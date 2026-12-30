@@ -1,7 +1,18 @@
-import { formatValidationErrors, type RegisterInput, registerSchema } from "@roda/shared";
+import {
+  formatValidationErrors,
+  loginSchema,
+  type RegisterInput,
+  registerSchema,
+} from "@roda/shared";
 import { type FormEvent, StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiError, fetchCurrentWorkshop, registerWorkshop } from "./lib/api";
+import {
+  ApiError,
+  fetchCurrentWorkshop,
+  loginWorkshop,
+  logoutWorkshop,
+  registerWorkshop,
+} from "./lib/api";
 import "./index.css";
 
 const fields = [
@@ -16,12 +27,15 @@ const fields = [
 }[];
 
 type View =
-  | { state: "loading" | "unavailable" | "ready" | "pending" }
+  | { state: "loading" | "unavailable" | "ready" | "signedOut" | "pending" }
   | { state: "error"; message: string; errors: Record<string, string> }
-  | { state: "success" | "current"; name: string };
+  | { state: "success" | "current" | "leaving" | "logoutError"; name: string };
 
-function WorkshopRegistration() {
+function WorkshopAccess() {
   const [view, setView] = useState<View>({ state: "loading" });
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const registering = mode === "register";
+  const busyText = registering ? "Registrando taller…" : "Entrando…";
   const feedback = useRef<HTMLParagraphElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const pending = view.state === "pending";
@@ -45,17 +59,38 @@ function WorkshopRegistration() {
   }, [view.state]);
 
   useEffect(() => {
-    if (view.state === "error" || view.state === "success" || view.state === "unavailable") {
+    if (view.state === "signedOut") form.current?.querySelector("input")?.focus();
+    if (["error", "success", "unavailable", "current", "logoutError"].includes(view.state)) {
       const invalid = form.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
       (invalid ?? feedback.current)?.focus();
     }
   }, [view]);
 
+  function selectMode(next: typeof mode) {
+    if (mode === next || pending) return;
+    setMode(next);
+    setView({ state: "ready" });
+  }
+
+  async function leave(name: string) {
+    setView({ state: "leaving", name });
+    try {
+      await logoutWorkshop();
+      setMode("login");
+      setView({ state: "signedOut" });
+    } catch {
+      setView({ state: "logoutError", name });
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const values = new FormData(event.currentTarget);
-    const parsed = registerSchema.safeParse(Object.fromEntries(values));
+    const input = Object.fromEntries(values);
+    const parsed = registering
+      ? { mode: "register" as const, ...registerSchema.safeParse(input) }
+      : { mode: "login" as const, ...loginSchema.safeParse(input) };
     if (!parsed.success) {
       const { message, fieldErrors } = formatValidationErrors(parsed.error);
       setView({ state: "error", message, errors: fieldErrors });
@@ -64,8 +99,11 @@ function WorkshopRegistration() {
 
     setView({ state: "pending" });
     try {
-      const workshop = await registerWorkshop(parsed.data);
-      setView({ state: "success", name: workshop.workshopName });
+      const workshop =
+        parsed.mode === "register"
+          ? await registerWorkshop(parsed.data)
+          : await loginWorkshop(parsed.data);
+      setView({ state: registering ? "success" : "current", name: workshop.workshopName });
     } catch (error) {
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
         setView({
@@ -76,8 +114,9 @@ function WorkshopRegistration() {
       } else {
         setView({
           state: "error",
-          message:
-            "No pudimos confirmar el registro. Verifica si el taller ya existe antes de volver a intentarlo.",
+          message: !registering
+            ? "No pudimos iniciar sesión. Inténtalo de nuevo."
+            : "No pudimos confirmar el registro. Verifica si el taller ya existe antes de volver a intentarlo.",
           errors: {},
         });
       }
@@ -93,10 +132,10 @@ function WorkshopRegistration() {
           <h1>Roda</h1>
           {view.state === "success" ? (
             <p>Taller registrado</p>
-          ) : view.state === "current" ? (
+          ) : "name" in view ? (
             <p>Tu taller</p>
           ) : view.state === "loading" || view.state === "unavailable" ? null : (
-            <p>Registrar un taller</p>
+            <p>Acceso al taller</p>
           )}
         </div>
       </header>
@@ -111,53 +150,94 @@ function WorkshopRegistration() {
             Reintentar
           </button>
         </>
-      ) : view.state === "current" ? (
-        <p className="confirmation" role="status">
-          <strong>{view.name}</strong>
-        </p>
-      ) : view.state === "success" ? (
-        <p className="confirmation" ref={feedback} tabIndex={-1}>
-          Registraste <strong>{view.name}</strong> en Roda.
-        </p>
-      ) : (
-        <form ref={form} method="post" noValidate onSubmit={submit}>
-          <fieldset disabled={pending} aria-label="Datos del taller">
-            {fields.map(({ name, label, type, autoComplete }) => (
-              <div className="field" key={name}>
-                <label htmlFor={name}>{label}</label>
-                <input
-                  id={name}
-                  name={name}
-                  type={type}
-                  autoComplete={autoComplete}
-                  required
-                  aria-invalid={Boolean(fieldErrors[name])}
-                  aria-describedby={
-                    fieldErrors[name] ? `${name}-error` : name === "password" ? "hint" : undefined
-                  }
-                />
-                {fieldErrors[name] ? (
-                  <p className="error" id={`${name}-error`}>
-                    {fieldErrors[name]}
-                  </p>
-                ) : name === "password" ? (
-                  <p id="hint">De 8 a 128 caracteres.</p>
-                ) : null}
-              </div>
-            ))}
-          </fieldset>
-          {view.state === "error" && !fields.some(({ name }) => fieldErrors[name]) && (
-            <p className="error" ref={feedback} tabIndex={-1} role="alert">
-              {view.message}
+      ) : "name" in view ? (
+        <>
+          <p
+            className="confirmation"
+            ref={view.state === "logoutError" ? undefined : feedback}
+            tabIndex={-1}
+          >
+            {view.state === "success" ? (
+              <>
+                Registraste <strong>{view.name}</strong> en Roda.
+              </>
+            ) : (
+              <strong>{view.name}</strong>
+            )}
+          </p>
+          {view.state === "logoutError" && (
+            <p role="alert" className="error" ref={feedback} tabIndex={-1}>
+              No pudimos confirmar el cierre de sesión. Inténtalo de nuevo.
             </p>
           )}
-          <button type="submit" disabled={pending}>
-            {pending ? "Registrando taller…" : "Registrar taller"}
+          <button
+            type="button"
+            disabled={view.state === "leaving"}
+            onClick={() => leave(view.name)}
+          >
+            {view.state === "leaving" ? "Cerrando sesión…" : "Cerrar sesión"}
           </button>
-          <span role="status" className="sr-only">
-            {pending ? "Registrando taller…" : ""}
-          </span>
-        </form>
+        </>
+      ) : (
+        <>
+          <fieldset className="modes" disabled={pending} aria-label="Modo de acceso">
+            <button type="button" aria-pressed={!registering} onClick={() => selectMode("login")}>
+              Entrar
+            </button>
+            <button type="button" aria-pressed={registering} onClick={() => selectMode("register")}>
+              Crear cuenta
+            </button>
+          </fieldset>
+          <form key={mode} ref={form} method="post" noValidate onSubmit={submit}>
+            <fieldset
+              disabled={pending}
+              aria-label={registering ? "Datos del taller" : "Datos de acceso"}
+            >
+              {fields
+                .filter((field) => registering || field.name !== "workshopName")
+                .map(({ name, label, type, autoComplete }) => (
+                  <div className="field" key={name}>
+                    <label htmlFor={name}>{label}</label>
+                    <input
+                      id={name}
+                      name={name}
+                      type={type}
+                      autoComplete={
+                        !registering && type === "password" ? "current-password" : autoComplete
+                      }
+                      required
+                      aria-invalid={Boolean(fieldErrors[name])}
+                      aria-describedby={
+                        fieldErrors[name]
+                          ? `${name}-error`
+                          : registering && name === "password"
+                            ? "hint"
+                            : undefined
+                      }
+                    />
+                    {fieldErrors[name] ? (
+                      <p className="error" id={`${name}-error`}>
+                        {fieldErrors[name]}
+                      </p>
+                    ) : registering && name === "password" ? (
+                      <p id="hint">De 8 a 128 caracteres.</p>
+                    ) : null}
+                  </div>
+                ))}
+            </fieldset>
+            {view.state === "error" && !fields.some(({ name }) => fieldErrors[name]) && (
+              <p className="error" ref={feedback} tabIndex={-1} role="alert">
+                {view.message}
+              </p>
+            )}
+            <button type="submit" disabled={pending}>
+              {pending ? busyText : registering ? "Registrar taller" : "Iniciar sesión"}
+            </button>
+            <span role="status" className="sr-only">
+              {pending ? busyText : ""}
+            </span>
+          </form>
+        </>
       )}
     </main>
   );
@@ -167,6 +247,6 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Falta el contenedor de Roda.");
 createRoot(root).render(
   <StrictMode>
-    <WorkshopRegistration />
+    <WorkshopAccess />
   </StrictMode>,
 );
