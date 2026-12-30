@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   createOrderSchema,
   formatValidationErrors,
+  listOrdersQuerySchema,
   loginSchema,
   registerSchema,
 } from "@roda/shared";
@@ -17,7 +18,7 @@ import {
 import type { LocalDatabase } from "./db/client.js";
 import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
-import { createOrder } from "./orders/service.js";
+import { createOrder, listOrders } from "./orders/service.js";
 
 export interface ApiServerOptions {
   database?: LocalDatabase;
@@ -118,6 +119,34 @@ async function handleRequest(
     const rawToken = cookies.get(SESSION_COOKIE_NAME);
     revokeSession(options.database, rawToken);
     sendJson(response, 200, { ok: true }, { "Set-Cookie": buildClearSessionCookie(isProduction) });
+    return;
+  }
+
+  if (options.database && request.method === "GET" && pathname === "/api/orders") {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (rawToken && rawToken.length > 0) {
+        headers["Set-Cookie"] = buildClearSessionCookie(isProduction);
+      }
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    const searchParams = new URL(request.url ?? "/api/orders", "http://127.0.0.1").searchParams;
+    const rawQuery = Object.fromEntries(searchParams.entries());
+    const parsed = listOrdersQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error), {
+        "Cache-Control": "no-store",
+      });
+      return;
+    }
+
+    const result = listOrders(options.database, session.workshop.id, parsed.data);
+    sendJson(response, 200, result, { "Cache-Control": "no-store" });
     return;
   }
 
