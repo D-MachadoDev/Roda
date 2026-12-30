@@ -56,7 +56,7 @@ export function useOrderDetailRoute(workshopId: string | null, resultsReady: boo
       scrollY: window.scrollY,
     };
     window.history.pushState(
-      { orderListOrigin: listOrigin.current },
+      { orderListOrigin: listOrigin.current, ordersWorkshopId: workshopId },
       "",
       `/ordenes/${encodeURIComponent(id)}${window.location.search}`,
     );
@@ -69,7 +69,7 @@ export function useOrderDetailRoute(workshopId: string | null, resultsReady: boo
       window.history.back();
       return;
     }
-    window.history.replaceState(null, "", `/${window.location.search}`);
+    window.history.replaceState({ ordersWorkshopId: workshopId }, "", `/${window.location.search}`);
     setOrderId(null);
   }
 

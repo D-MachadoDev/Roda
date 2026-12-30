@@ -149,6 +149,7 @@ export async function getOrderAttempt(
 }
 
 export async function listOrders(
+  workshopId: string,
   query: ListOrdersQueryParsed,
   signal?: AbortSignal,
 ): Promise<PaginatedOrdersResponse> {
@@ -163,6 +164,7 @@ export async function listOrders(
   }
   return apiRequest<PaginatedOrdersResponse>(`/api/orders?${params.toString()}`, {
     method: "GET",
+    headers: { "X-Expected-Workshop-Id": workshopId },
     signal,
   });
 }

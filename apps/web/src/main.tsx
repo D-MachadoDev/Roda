@@ -72,7 +72,7 @@ function pushOrdersQueryUrl(query: ListOrdersQueryParsed): void {
   const nextSearch = buildOrdersSearch(query);
   if (window.location.search === nextSearch) return;
   const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
-  window.history.pushState(null, "", nextUrl);
+  window.history.pushState(window.history.state, "", nextUrl);
 }
 
 const fields = [
@@ -179,7 +179,7 @@ interface PendingAttempt {
 }
 
 type View =
-  | { state: "loading" | "unavailable" | "ready" | "signedOut" | "pending" }
+  | { state: "loading" | "sessionChanging" | "unavailable" | "ready" | "signedOut" | "pending" }
   | { state: "error"; message: string; errors: Record<string, string> }
   | {
       state: "success" | "current" | "leaving" | "logoutError" | "newOrder" | "orderCreated";
@@ -200,12 +200,13 @@ function WorkshopAccess() {
     "idle" | "checking" | "notVisible" | "error"
   >("idle");
   const [ordersReloadTick, setOrdersReloadTick] = useState(0);
-  const [ordersQuery, setOrdersQuery] = useState<ListOrdersQueryParsed>(readOrdersQueryFromUrl);
+  const [ordersQuery, setOrdersQuery] = useState<ListOrdersQueryParsed>(DEFAULT_ORDERS_QUERY);
   const [ordersDraft, setOrdersDraft] = useState<OrdersFilters>(() =>
-    filtersFromQuery(readOrdersQueryFromUrl()),
+    filtersFromQuery(DEFAULT_ORDERS_QUERY),
   );
   const [ordersSearchError, setOrdersSearchError] = useState<string | undefined>(undefined);
   const [ordersResult, setOrdersResult] = useState<OrdersResult>({ kind: "loading" });
+  const lastConfirmedWorkshop = useRef<string | null>(null);
   const activeWorkshopIdRef = useRef<string | null>(null);
   const ordersRequestRef = useRef(0);
   const attemptKeyRef = useRef<string | null>(null);
@@ -218,6 +219,40 @@ function WorkshopAccess() {
   const form = useRef<HTMLFormElement>(null);
   const pending = view.state === "pending";
 
+  const bindOrdersLocation = useCallback((confirmedId: string, workshopChanged = false) => {
+    const historyState = window.history.state;
+    const origin = historyState?.ordersWorkshopId;
+    const foreign = Boolean(origin && origin !== confirmedId);
+    const url =
+      foreign || workshopChanged ? `${window.location.pathname}${window.location.hash}` : undefined;
+    window.history.replaceState({ ...historyState, ordersWorkshopId: confirmedId }, "", url);
+    const query = readOrdersQueryFromUrl();
+    setOrdersQuery(query);
+    setOrdersDraft(filtersFromQuery(query));
+    setOrdersSearchError(undefined);
+    return foreign;
+  }, []);
+
+  const confirmWorkshop = useCallback(
+    (workshop: WorkshopPublicDTO, state: "current" | "success" = "current") => {
+      const previous = lastConfirmedWorkshop.current;
+      const changed = previous !== null && previous !== workshop.id;
+      const foreign = bindOrdersLocation(workshop.id, changed);
+      lastConfirmedWorkshop.current = workshop.id;
+      setStoredPendingKey(readStoredAttemptKey(workshop.id));
+      setStoredCheckStatus("idle");
+      setView({
+        state,
+        workshop,
+        sessionNotice:
+          changed || foreign
+            ? "Cambió el taller de la sesión. Se limpió el borrador anterior para proteger tus datos."
+            : undefined,
+      });
+    },
+    [bindOrdersLocation],
+  );
+
   useEffect(() => {
     if (view.state !== "loading") return;
     const controller = new AbortController();
@@ -227,16 +262,14 @@ function WorkshopAccess() {
         if (signal.aborted) return;
         if (workshop === null) setView({ state: "ready" });
         else if (typeof workshop?.workshopName === "string" && workshop.workshopName.trim()) {
-          setStoredPendingKey(readStoredAttemptKey(workshop.id));
-          setStoredCheckStatus("idle");
-          setView({ state: "current", workshop });
+          confirmWorkshop(workshop);
         } else setView({ state: "unavailable" });
       })
       .catch(() => {
         if (!signal.aborted) setView({ state: "unavailable" });
       });
     return () => controller.abort();
-  }, [view.state]);
+  }, [view.state, confirmWorkshop]);
 
   useEffect(() => {
     if (view.state === "newOrder") {
@@ -292,16 +325,35 @@ function WorkshopAccess() {
     setView({ state: "signedOut" });
   }, [clearInMemoryOrderFlow]);
 
+  const handleWorkshopSessionChange = useCallback(
+    async (previousWorkshopId: string, clearNewMarker: boolean) => {
+      clearInMemoryOrderFlow();
+      setView({ state: "sessionChanging" });
+      if (clearNewMarker) {
+        clearStoredAttemptKey(previousWorkshopId);
+      }
+      try {
+        const nextWorkshop = await fetchCurrentWorkshop();
+        if (nextWorkshop === null) {
+          setMode("login");
+          setView({ state: "signedOut" });
+          return;
+        }
+        confirmWorkshop(nextWorkshop);
+      } catch {
+        setView({ state: "unavailable" });
+      }
+    },
+    [clearInMemoryOrderFlow, confirmWorkshop],
+  );
+
   useEffect(() => {
     const handlePopState = () => {
-      const nextQuery = readOrdersQueryFromUrl();
-      setOrdersQuery(nextQuery);
-      setOrdersDraft(filtersFromQuery(nextQuery));
-      setOrdersSearchError(undefined);
+      if (workshopId) bindOrdersLocation(workshopId);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+  }, [bindOrdersLocation, workshopId]);
 
   useEffect(() => {
     activeWorkshopIdRef.current = activeWorkshopId;
@@ -316,7 +368,7 @@ function WorkshopAccess() {
     const controller = new AbortController();
     setOrdersResult({ kind: "loading" });
 
-    listOrders(ordersQuery, controller.signal)
+    listOrders(activeWorkshopId, ordersQuery, controller.signal)
       .then((data) => {
         if (
           controller.signal.aborted ||
@@ -335,6 +387,10 @@ function WorkshopAccess() {
         ) {
           return;
         }
+        if (error instanceof ApiError && error.status === 403) {
+          void handleWorkshopSessionChange(activeWorkshopId, false);
+          return;
+        }
         if (error instanceof ApiError && error.status === 401) {
           clearInMemoryOrderFlow();
           setMode("login");
@@ -350,7 +406,13 @@ function WorkshopAccess() {
     return () => {
       controller.abort();
     };
-  }, [activeWorkshopId, ordersQuery, ordersReloadTick, clearInMemoryOrderFlow]);
+  }, [
+    activeWorkshopId,
+    ordersQuery,
+    ordersReloadTick,
+    clearInMemoryOrderFlow,
+    handleWorkshopSessionChange,
+  ]);
 
   function clearOrderAttempt(workshopId?: string) {
     attemptKeyRef.current = null;
@@ -428,31 +490,6 @@ function WorkshopAccess() {
         void checkOrderAttempt(workshop);
       },
     });
-  }
-
-  async function handleWorkshopSessionChange(previousWorkshopId: string, clearNewMarker: boolean) {
-    clearInMemoryOrderFlow();
-    if (clearNewMarker) {
-      clearStoredAttemptKey(previousWorkshopId);
-    }
-    try {
-      const nextWorkshop = await fetchCurrentWorkshop();
-      if (nextWorkshop === null) {
-        setMode("login");
-        setView({ state: "signedOut" });
-        return;
-      }
-      setStoredPendingKey(readStoredAttemptKey(nextWorkshop.id));
-      setStoredCheckStatus("idle");
-      setView({
-        state: "current",
-        workshop: nextWorkshop,
-        sessionNotice:
-          "Cambió el taller de la sesión. Se limpió el borrador anterior para proteger tus datos.",
-      });
-    } catch {
-      setView({ state: "unavailable" });
-    }
   }
 
   async function checkStoredAttempt(workshop: WorkshopPublicDTO) {
@@ -682,9 +719,7 @@ function WorkshopAccess() {
         parsed.mode === "register"
           ? await registerWorkshop(parsed.data)
           : await loginWorkshop(parsed.data);
-      setStoredPendingKey(readStoredAttemptKey(workshop.id));
-      setStoredCheckStatus("idle");
-      setView({ state: registering ? "success" : "current", workshop });
+      confirmWorkshop(workshop, registering ? "success" : "current");
     } catch (error) {
       if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
         setView({
@@ -862,7 +897,7 @@ function WorkshopAccess() {
             Volver al taller
           </button>
         </>
-      ) : view.state === "loading" ? (
+      ) : view.state === "loading" || view.state === "sessionChanging" ? (
         <p role="status">Verificando sesión…</p>
       ) : view.state === "unavailable" ? (
         <>

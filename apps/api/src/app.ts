@@ -144,6 +144,19 @@ async function handleRequest(
       return;
     }
 
+    const expectedWorkshop = request.headers["x-expected-workshop-id"];
+    if (expectedWorkshop !== undefined && expectedWorkshop !== session.workshop.id) {
+      sendJson(
+        response,
+        403,
+        { message: "Cambió el taller de la sesión." },
+        {
+          "Cache-Control": "no-store",
+        },
+      );
+      return;
+    }
+
     const searchParams = new URL(request.url ?? "/api/orders", "http://127.0.0.1").searchParams;
     const rawQuery = Object.fromEntries(searchParams.entries());
     const parsed = listOrdersQuerySchema.safeParse(rawQuery);
