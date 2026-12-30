@@ -4,6 +4,7 @@ import {
   formatValidationErrors,
   listOrdersQuerySchema,
   loginSchema,
+  orderAttemptKeySchema,
   registerSchema,
   updateOrderStatusSchema,
 } from "@roda/shared";
@@ -19,7 +20,14 @@ import {
 import type { LocalDatabase } from "./db/client.js";
 import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
-import { createOrder, getOrderDetail, listOrders, updateOrderStatus } from "./orders/service.js";
+import {
+  createOrder,
+  createOrderForAttempt,
+  getOrderAttempt,
+  getOrderDetail,
+  listOrders,
+  updateOrderStatus,
+} from "./orders/service.js";
 
 export interface ApiServerOptions {
   database?: LocalDatabase;
@@ -184,6 +192,125 @@ async function handleRequest(
 
     const order = createOrder(options.database, session.workshop.id, parsed.data);
     sendJson(response, 201, order, { "Cache-Control": "no-store" });
+    return;
+  }
+
+  const orderAttemptMatch = pathname?.match(/^\/api\/orders\/attempts\/([^/]+)$/);
+  if (
+    options.database &&
+    (request.method === "GET" || request.method === "PUT") &&
+    orderAttemptMatch?.[1]
+  ) {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (rawToken && rawToken.length > 0) {
+        headers["Set-Cookie"] = buildClearSessionCookie(isProduction);
+      }
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    const expectedHeader = request.headers["x-expected-workshop-id"];
+    const expectedWorkshopId = typeof expectedHeader === "string" ? expectedHeader.trim() : "";
+    if (!expectedWorkshopId) {
+      sendJson(
+        response,
+        400,
+        { message: "Falta el taller esperado." },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+    if (expectedWorkshopId !== session.workshop.id) {
+      sendJson(
+        response,
+        403,
+        { message: "Cambió el taller de la sesión." },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    let decodedKey: string;
+    try {
+      decodedKey = decodeURIComponent(orderAttemptMatch[1]);
+    } catch {
+      sendJson(
+        response,
+        400,
+        { message: "Identificador de intento inválido." },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    const keyParsed = orderAttemptKeySchema.safeParse(decodedKey);
+    if (!keyParsed.success) {
+      sendJson(
+        response,
+        400,
+        { message: "Identificador de intento inválido." },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    if (request.method === "GET") {
+      const result = getOrderAttempt(options.database, session.workshop.id, keyParsed.data);
+      if (!result.ok) {
+        sendJson(
+          response,
+          result.status,
+          {
+            ...("code" in result ? { code: result.code } : {}),
+            message: result.message,
+          },
+          { "Cache-Control": "no-store" },
+        );
+        return;
+      }
+      sendJson(response, 200, result.order, { "Cache-Control": "no-store" });
+      return;
+    }
+
+    const body = await readJsonBody(request);
+    if (!body.ok) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (body.status === 413) {
+        headers.Connection = "close";
+      }
+      sendJson(response, body.status, { message: body.message }, headers);
+      return;
+    }
+
+    const parsed = createOrderSchema.safeParse(body.value);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error), {
+        "Cache-Control": "no-store",
+      });
+      return;
+    }
+
+    const result = createOrderForAttempt(
+      options.database,
+      session.workshop.id,
+      keyParsed.data,
+      parsed.data,
+    );
+    if (!result.ok) {
+      sendJson(
+        response,
+        result.status,
+        { message: result.message },
+        { "Cache-Control": "no-store" },
+      );
+      return;
+    }
+
+    sendJson(response, result.status, result.order, { "Cache-Control": "no-store" });
     return;
   }
 

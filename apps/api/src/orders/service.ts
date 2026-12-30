@@ -462,18 +462,17 @@ export function updateOrderStatus(
   }
 }
 
-export function createOrder(
+function insertOrderRows(
   database: LocalDatabase,
   workshopId: string,
   input: CreateOrderParsed,
-): OrderDetail {
-  const orderId = generateOrderId();
-  const publicToken = generatePublicToken();
-  const now = new Date().toISOString();
+  orderId: string,
+  publicToken: string,
+  now: string,
+  eventId: string,
+  eventNote: string,
+): { plateOrSerial: string | null; budgetItems: BudgetItemDTO[] } {
   const plateOrSerial = input.plateOrSerial ?? null;
-  const eventId = randomUUID();
-  const eventNote = "Orden registrada en el taller.";
-
   const budgetItems: BudgetItemDTO[] = input.budgetItems.map((item) => ({
     id: randomUUID(),
     description: item.description,
@@ -482,68 +481,61 @@ export function createOrder(
     lineTotalCop: item.quantity * item.unitPriceCop,
   }));
 
-  database.sqlite.exec("BEGIN IMMEDIATE");
-  try {
-    database.sqlite
-      .prepare(
-        `INSERT INTO orders (
-          id, workshop_id, public_token, customer_name, customer_phone,
-          equipment_label, plate_or_serial, problem_description, status,
-          version, budget_decision, budget_customer_note, budget_decision_at,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        orderId,
-        workshopId,
-        publicToken,
-        input.customerName,
-        input.customerPhone,
-        input.equipmentLabel,
-        plateOrSerial,
-        input.problemDescription,
-        "received",
-        1,
-        null,
-        null,
-        null,
-        now,
-        now,
-      );
-
-    const insertItem = database.sqlite.prepare(
-      `INSERT INTO budget_items (id, order_id, description, quantity, unit_price_cop, position)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+  database.sqlite
+    .prepare(
+      `INSERT INTO orders (
+        id, workshop_id, public_token, customer_name, customer_phone,
+        equipment_label, plate_or_serial, problem_description, status,
+        version, budget_decision, budget_customer_note, budget_decision_at,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      orderId,
+      workshopId,
+      publicToken,
+      input.customerName,
+      input.customerPhone,
+      input.equipmentLabel,
+      plateOrSerial,
+      input.problemDescription,
+      "received",
+      1,
+      null,
+      null,
+      null,
+      now,
+      now,
     );
-    for (const [position, item] of budgetItems.entries()) {
-      insertItem.run(
-        item.id,
-        orderId,
-        item.description,
-        item.quantity,
-        item.unitPriceCop,
-        position,
-      );
-    }
 
-    database.sqlite
-      .prepare(
-        `INSERT INTO order_status_events (id, order_id, status, note, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(eventId, orderId, "received", eventNote, now);
-
-    database.sqlite.exec("COMMIT");
-  } catch (error) {
-    // Si SQLite ya revirtió la transacción, no ocultamos el error original.
-    try {
-      database.sqlite.exec("ROLLBACK");
-    } catch {
-      // Transacción ya cerrada por el motor.
-    }
-    throw error;
+  const insertItem = database.sqlite.prepare(
+    `INSERT INTO budget_items (id, order_id, description, quantity, unit_price_cop, position)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  for (const [position, item] of budgetItems.entries()) {
+    insertItem.run(item.id, orderId, item.description, item.quantity, item.unitPriceCop, position);
   }
 
+  database.sqlite
+    .prepare(
+      `INSERT INTO order_status_events (id, order_id, status, note, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(eventId, orderId, "received", eventNote, now);
+
+  return { plateOrSerial, budgetItems };
+}
+
+function buildCreatedOrderDetail(
+  input: CreateOrderParsed,
+  orderId: string,
+  publicToken: string,
+  now: string,
+  eventId: string,
+  eventNote: string,
+  plateOrSerial: string | null,
+  budgetItems: BudgetItemDTO[],
+): OrderDetail {
   const statusHistory: OrderStatusEventDTO[] = [
     {
       id: eventId,
@@ -577,4 +569,205 @@ export function createOrder(
     createdAt: now,
     updatedAt: now,
   };
+}
+
+export function createOrder(
+  database: LocalDatabase,
+  workshopId: string,
+  input: CreateOrderParsed,
+): OrderDetail {
+  const orderId = generateOrderId();
+  const publicToken = generatePublicToken();
+  const now = new Date().toISOString();
+  const eventId = randomUUID();
+  const eventNote = "Orden registrada en el taller.";
+
+  let inserted: { plateOrSerial: string | null; budgetItems: BudgetItemDTO[] };
+  database.sqlite.exec("BEGIN IMMEDIATE");
+  try {
+    inserted = insertOrderRows(
+      database,
+      workshopId,
+      input,
+      orderId,
+      publicToken,
+      now,
+      eventId,
+      eventNote,
+    );
+    database.sqlite.exec("COMMIT");
+  } catch (error) {
+    // Si SQLite ya revirtió la transacción, no ocultamos el error original.
+    try {
+      database.sqlite.exec("ROLLBACK");
+    } catch {
+      // Transacción ya cerrada por el motor.
+    }
+    throw error;
+  }
+
+  return buildCreatedOrderDetail(
+    input,
+    orderId,
+    publicToken,
+    now,
+    eventId,
+    eventNote,
+    inserted.plateOrSerial,
+    inserted.budgetItems,
+  );
+}
+
+function hashCreateOrderPayload(input: CreateOrderParsed): string {
+  const normalized = {
+    customerName: input.customerName,
+    customerPhone: input.customerPhone,
+    equipmentLabel: input.equipmentLabel,
+    plateOrSerial: input.plateOrSerial ?? null,
+    problemDescription: input.problemDescription,
+    budgetItems: input.budgetItems.map((item) => ({
+      description: item.description,
+      quantity: item.quantity,
+      unitPriceCop: item.unitPriceCop,
+    })),
+  };
+  return createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+}
+
+function isSqliteBusyError(error: unknown): boolean {
+  return error instanceof Error && /SQLITE_BUSY|database is locked/.test(error.message);
+}
+
+export type GetOrderAttemptResult =
+  | { ok: true; order: OrderDetail }
+  | { ok: false; status: 404; code: "ATTEMPT_NOT_VISIBLE"; message: string }
+  | { ok: false; status: 503; message: string };
+
+export function getOrderAttempt(
+  database: LocalDatabase,
+  workshopId: string,
+  attemptKey: string,
+): GetOrderAttemptResult {
+  try {
+    const link = database.sqlite
+      .prepare(
+        `SELECT order_id
+         FROM order_creation_attempts
+         WHERE workshop_id = ? AND attempt_key = ?
+         LIMIT 1`,
+      )
+      .get(workshopId, attemptKey) as { order_id: string } | undefined;
+    if (!link) {
+      return {
+        ok: false,
+        status: 404,
+        code: "ATTEMPT_NOT_VISIBLE",
+        message: "Este intento aún no es visible.",
+      };
+    }
+
+    const row = findOwnedOrderRow(database, link.order_id, workshopId);
+    if (!row) {
+      return { ok: false, status: 503, message: "No se pudo leer el intento." };
+    }
+    return { ok: true, order: buildOrderDetail(database, row) };
+  } catch {
+    return { ok: false, status: 503, message: "No se pudo consultar el intento." };
+  }
+}
+
+export type CreateOrderAttemptResult =
+  | { ok: true; status: 200 | 201; order: OrderDetail }
+  | { ok: false; status: 409 | 500 | 503; message: string };
+
+export function createOrderForAttempt(
+  database: LocalDatabase,
+  workshopId: string,
+  attemptKey: string,
+  input: CreateOrderParsed,
+): CreateOrderAttemptResult {
+  const payloadHash = hashCreateOrderPayload(input);
+  const now = new Date().toISOString();
+  const orderId = generateOrderId();
+  const publicToken = generatePublicToken();
+  const eventId = randomUUID();
+  const eventNote = "Orden registrada en el taller.";
+  let committed = false;
+
+  try {
+    database.sqlite.exec("BEGIN IMMEDIATE");
+    const previous = database.sqlite
+      .prepare(
+        `SELECT order_id, payload_hash
+         FROM order_creation_attempts
+         WHERE workshop_id = ? AND attempt_key = ?
+         LIMIT 1`,
+      )
+      .get(workshopId, attemptKey) as { order_id: string; payload_hash: string } | undefined;
+
+    if (previous) {
+      if (previous.payload_hash !== payloadHash) {
+        return {
+          ok: false,
+          status: 409,
+          message: "Este intento pertenece a otra orden.",
+        };
+      }
+      const existing = findOwnedOrderRow(database, previous.order_id, workshopId);
+      if (!existing) {
+        return { ok: false, status: 503, message: "No se pudo leer la orden." };
+      }
+      return { ok: true, status: 200, order: buildOrderDetail(database, existing) };
+    }
+
+    const inserted = insertOrderRows(
+      database,
+      workshopId,
+      input,
+      orderId,
+      publicToken,
+      now,
+      eventId,
+      eventNote,
+    );
+
+    database.sqlite
+      .prepare(
+        `INSERT INTO order_creation_attempts (workshop_id, attempt_key, order_id, payload_hash, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(workshopId, attemptKey, orderId, payloadHash, now);
+
+    database.sqlite.exec("COMMIT");
+    committed = true;
+
+    return {
+      ok: true,
+      status: 201,
+      order: buildCreatedOrderDetail(
+        input,
+        orderId,
+        publicToken,
+        now,
+        eventId,
+        eventNote,
+        inserted.plateOrSerial,
+        inserted.budgetItems,
+      ),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: isSqliteBusyError(error) ? 503 : 500,
+      message: "No se pudo guardar el intento.",
+    };
+  } finally {
+    if (!committed) {
+      try {
+        database.sqlite.exec("ROLLBACK");
+      } catch {
+        // Transacción ya cerrada por el motor.
+      }
+    }
+  }
 }

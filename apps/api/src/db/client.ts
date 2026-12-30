@@ -85,6 +85,15 @@ const SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_order_status_events_order_request
     ON order_status_events(order_id, client_request_id)
     WHERE client_request_id IS NOT NULL;
+
+  CREATE TABLE IF NOT EXISTS order_creation_attempts (
+    workshop_id TEXT NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
+    attempt_key TEXT NOT NULL,
+    order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+    payload_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (workshop_id, attempt_key)
+  );
 `;
 
 export function initDatabase(sqlite: DatabaseSync): void {
