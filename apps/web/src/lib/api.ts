@@ -1,6 +1,8 @@
 import type {
   ApiValidationErrorResponse,
+  CreateOrderInput,
   LoginInput,
+  OrderDetail,
   RegisterInput,
   WorkshopPublicDTO,
 } from "@roda/shared";
@@ -8,15 +10,24 @@ import type {
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  readonly code?: string;
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors: Record<string, string> = {},
+    code?: string,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
 }
 
-function isErrorPayload(value: unknown): value is Partial<ApiValidationErrorResponse> {
+function isErrorPayload(
+  value: unknown,
+): value is Partial<ApiValidationErrorResponse> & { code?: unknown } {
   return typeof value === "object" && value !== null;
 }
 
@@ -61,7 +72,8 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
         : `Error del servidor (HTTP ${response.status}).`;
     const fieldErrors =
       payload.fieldErrors && typeof payload.fieldErrors === "object" ? payload.fieldErrors : {};
-    throw new ApiError(response.status, message, fieldErrors);
+    const code = typeof payload.code === "string" ? payload.code : undefined;
+    throw new ApiError(response.status, message, fieldErrors, code);
   }
 
   return data as T;
@@ -101,4 +113,33 @@ export async function logoutWorkshop(): Promise<void> {
   await apiRequest<{ ok: boolean }>("/api/auth/logout", {
     method: "POST",
   });
+}
+
+export async function createOrderWithAttempt(
+  workshopId: string,
+  attemptKey: string,
+  input: CreateOrderInput,
+): Promise<OrderDetail> {
+  return apiRequest<OrderDetail>(`/api/orders/attempts/${encodeURIComponent(attemptKey)}`, {
+    method: "PUT",
+    headers: { "X-Expected-Workshop-Id": workshopId },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getOrderAttempt(
+  workshopId: string,
+  attemptKey: string,
+): Promise<OrderDetail | null> {
+  try {
+    return await apiRequest<OrderDetail>(`/api/orders/attempts/${encodeURIComponent(attemptKey)}`, {
+      method: "GET",
+      headers: { "X-Expected-Workshop-Id": workshopId },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404 && error.code === "ATTEMPT_NOT_VISIBLE") {
+      return null;
+    }
+    throw error;
+  }
 }
