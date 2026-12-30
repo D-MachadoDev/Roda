@@ -177,6 +177,10 @@ importers:
         version: 5.1.2(@types/node@22.12.0)(vite@8.4.6(@types/node@22.12.0))
 
   apps/api:
+    dependencies:
+      '@roda/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
     devDependencies:
       '@types/node':
         specifier: 22.12.0

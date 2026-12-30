@@ -1,12 +1,55 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { formatValidationErrors, registerSchema } from "@roda/shared";
+import { buildSessionCookie, registerWorkshop } from "./auth/service.js";
+import type { LocalDatabase } from "./db/client.js";
+import { readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
 
-function handleRequest(request: IncomingMessage, response: ServerResponse): void {
+export interface ApiServerOptions {
+  database?: LocalDatabase;
+  isProduction?: boolean;
+}
+
+async function handleRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: ApiServerOptions,
+): Promise<void> {
   // Separamos la consulta para reconocer la misma ruta aunque reciba parámetros.
   const pathname = request.url?.split("?", 1)[0];
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
 
   if (request.method === "GET" && pathname === "/api/health") {
     sendJson(response, 200, { ok: true });
+    return;
+  }
+
+  if (options.database && request.method === "POST" && pathname === "/api/auth/register") {
+    const body = await readJsonBody(request);
+    if (!body.ok) {
+      const headers = body.status === 413 ? { Connection: "close" } : undefined;
+      sendJson(response, body.status, { message: body.message }, headers);
+      return;
+    }
+
+    const parsed = registerSchema.safeParse(body.value);
+    if (!parsed.success) {
+      sendJson(response, 400, formatValidationErrors(parsed.error));
+      return;
+    }
+
+    const result = await registerWorkshop(options.database, parsed.data);
+    if (!result.ok) {
+      sendJson(response, result.status, { message: result.message });
+      return;
+    }
+
+    sendJson(
+      response,
+      201,
+      { workshop: result.workshop },
+      { "Set-Cookie": buildSessionCookie(result.sessionToken, isProduction) },
+    );
     return;
   }
 
@@ -14,6 +57,15 @@ function handleRequest(request: IncomingMessage, response: ServerResponse): void
 }
 
 // Construye el servidor HTTP sin abrir el puerto al importar el módulo.
-export function createApiServer(): Server {
-  return createServer(handleRequest);
+export function createApiServer(options: ApiServerOptions = {}): Server {
+  return createServer((request, response) => {
+    void handleRequest(request, response, options).catch((error: unknown) => {
+      console.error("Error interno en Roda API:", error);
+      if (!response.headersSent) {
+        sendJson(response, 500, { message: "Ocurrió un error interno en el servidor." });
+      } else {
+        response.end();
+      }
+    });
+  });
 }

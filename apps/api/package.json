@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "pnpm --filter @roda/shared build && tsc -p tsconfig.json",
     "start": "pnpm run build && node --experimental-sqlite dist/index.js",
-    "test": "vitest run --execArgv=--experimental-sqlite",
+    "test": "pnpm --filter @roda/shared build && vitest run --execArgv=--experimental-sqlite",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@roda/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "22.12.0"

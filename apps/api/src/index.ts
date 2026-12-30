@@ -6,7 +6,7 @@ const host = "127.0.0.1";
 const port = 4000;
 
 const database = openDatabase();
-const server = createApiServer();
+const server = createApiServer({ database });
 
 let shuttingDown = false;
 function shutdown(): void {
