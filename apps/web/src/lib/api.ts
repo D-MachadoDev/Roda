@@ -164,3 +164,15 @@ export async function listOrders(
     signal,
   });
 }
+
+export async function getOrderDetail(
+  orderId: OrderDetail["id"],
+  signal: AbortSignal,
+): Promise<OrderDetail | null> {
+  try {
+    return await apiRequest<OrderDetail>(`/api/orders/${encodeURIComponent(orderId)}`, { signal });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}

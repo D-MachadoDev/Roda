@@ -3,6 +3,7 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
   type OrderStatus,
+  type OrderSummary,
   type PaginatedOrdersResponse,
 } from "@roda/shared";
 import { useId, useLayoutEffect, useRef } from "react";
@@ -23,7 +24,7 @@ export interface OrdersListProps {
   onSearch: () => void;
   onClear: () => void;
   onPage: (page: number) => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: OrderSummary["id"]) => void;
   onCreate?: () => void;
 }
 
@@ -203,7 +204,7 @@ function Results({ result, query, onOpen, onPage, onCreate }: OrdersListProps) {
               <p>Estado</p>
               <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
             </div>
-            <button type="button" onClick={() => onOpen(order.id)}>
+            <button type="button" data-order-id={order.id} onClick={() => onOpen(order.id)}>
               Abrir orden
               <span className="sr-only">
                 {" "}

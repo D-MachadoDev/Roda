@@ -31,6 +31,8 @@ import {
   type OrderLine,
   type OrderState,
 } from "./order/NewOrderForm";
+import { PrivateOrderDetail } from "./order-detail/PrivateOrderDetail";
+import { useOrderDetailRoute } from "./order-detail/use-order-detail-route";
 import { type OrdersFilters, OrdersList, type OrdersResult } from "./orders-list/OrdersList";
 
 const DEFAULT_ORDERS_QUERY: ListOrdersQueryParsed = { page: 1, pageSize: 10 };
@@ -204,7 +206,6 @@ function WorkshopAccess() {
   );
   const [ordersSearchError, setOrdersSearchError] = useState<string | undefined>(undefined);
   const [ordersResult, setOrdersResult] = useState<OrdersResult>({ kind: "loading" });
-  const [detailNotice, setDetailNotice] = useState<string | null>(null);
   const activeWorkshopIdRef = useRef<string | null>(null);
   const ordersRequestRef = useRef(0);
   const attemptKeyRef = useRef<string | null>(null);
@@ -264,14 +265,18 @@ function WorkshopAccess() {
     view.state === "success" ||
     view.state === "leaving" ||
     view.state === "logoutError";
-  const activeWorkshopId = isOrdersView ? view.workshop.id : null;
+  const workshopId = isOrdersView ? view.workshop.id : null;
+  const { orderId, openOrder, backToList } = useOrderDetailRoute(
+    workshopId,
+    ordersResult.kind === "success",
+  );
+  const activeWorkshopId = orderId ? null : workshopId;
 
   const clearInMemoryOrderFlow = useCallback(() => {
     activeWorkshopIdRef.current = null;
     ordersRequestRef.current += 1;
     setOrdersResult({ kind: "loading" });
     setOrdersSearchError(undefined);
-    setDetailNotice(null);
     attemptKeyRef.current = null;
     pendingAttemptRef.current = null;
     setPendingAttempt(null);
@@ -280,6 +285,12 @@ function WorkshopAccess() {
     setDraft(createInitialDraft());
     setOrderState({ kind: "editing" });
   }, []);
+
+  const handleDetailSessionExpired = useCallback(() => {
+    clearInMemoryOrderFlow();
+    setMode("login");
+    setView({ state: "signedOut" });
+  }, [clearInMemoryOrderFlow]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -297,7 +308,6 @@ function WorkshopAccess() {
     if (!activeWorkshopId || ordersReloadTick < 0) {
       ordersRequestRef.current += 1;
       setOrdersResult({ kind: "loading" });
-      setDetailNotice(null);
       return;
     }
 
@@ -755,9 +765,18 @@ function WorkshopAccess() {
     [ordersQuery],
   );
 
-  const handleOpenOrder = useCallback((id: string) => {
-    setDetailNotice(`El detalle de la orden ${id} aún no está disponible en esta vista.`);
-  }, []);
+  if (orderId && workshopId) {
+    return (
+      <main>
+        <PrivateOrderDetail
+          key={`${workshopId}:${orderId}`}
+          orderId={orderId}
+          onBack={backToList}
+          onSessionExpired={handleDetailSessionExpired}
+        />
+      </main>
+    );
+  }
 
   return (
     <main>
@@ -947,11 +966,6 @@ function WorkshopAccess() {
               </div>
             </div>
           )}
-          {detailNotice && (
-            <p role="status" className="pending-attempt-box">
-              {detailNotice}
-            </p>
-          )}
           <OrdersList
             query={ordersQuery}
             draft={ordersDraft}
@@ -961,7 +975,9 @@ function WorkshopAccess() {
             onSearch={handleSearchOrders}
             onClear={handleClearOrders}
             onPage={handleOrdersPage}
-            onOpen={handleOpenOrder}
+            onOpen={(id) => {
+              if (view.state !== "leaving" && !orderInFlightRef.current) openOrder(id);
+            }}
             onCreate={
               storedPendingKey || view.state === "leaving"
                 ? undefined
