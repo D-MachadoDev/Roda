@@ -253,3 +253,11 @@ export async function loginWorkshop(
     sessionToken,
   };
 }
+
+export function revokeSession(database: LocalDatabase, rawToken: string | undefined): void {
+  if (!rawToken || rawToken.trim().length === 0) {
+    return;
+  }
+  const tokenHash = hashSessionToken(rawToken);
+  database.sqlite.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+}

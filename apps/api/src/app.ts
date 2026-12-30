@@ -6,6 +6,7 @@ import {
   loginWorkshop,
   lookupSession,
   registerWorkshop,
+  revokeSession,
   SESSION_COOKIE_NAME,
 } from "./auth/service.js";
 import type { LocalDatabase } from "./db/client.js";
@@ -103,6 +104,14 @@ async function handleRequest(
     }
 
     sendJson(response, 200, { workshop: session.workshop });
+    return;
+  }
+
+  if (options.database && request.method === "POST" && pathname === "/api/auth/logout") {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    revokeSession(options.database, rawToken);
+    sendJson(response, 200, { ok: true }, { "Set-Cookie": buildClearSessionCookie(isProduction) });
     return;
   }
 
