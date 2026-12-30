@@ -1,0 +1,129 @@
+:root {
+  --roda-ground: #f3f2ed;
+  --roda-paper: #fff;
+  --roda-ink: #181b20;
+  --roda-muted: #4a515b;
+  --roda-header: #1c1f24;
+  --roda-rule: #d4d0c5;
+  --roda-focus: #1b365d;
+  font:
+    100% / 1.45 system-ui,
+    sans-serif;
+  color: var(--roda-ink);
+  background: var(--roda-ground);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p,
+fieldset {
+  margin: 0;
+}
+#root {
+  min-height: 100svh;
+  display: grid;
+  justify-items: center;
+  align-items: safe center;
+  padding: 1rem 12px;
+}
+main {
+  width: min(100%, 27rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--roda-paper);
+  border: 1px solid var(--roda-rule);
+  border-radius: 6px;
+  padding: clamp(12px, 3.5vw, 22px);
+  display: grid;
+  gap: 1rem;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+h1 {
+  font-size: 1.4rem;
+  line-height: 1.2;
+  font-weight: 800;
+}
+p {
+  color: var(--roda-muted);
+  font-size: 0.9375rem;
+}
+fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.875rem;
+}
+button,
+input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 5px;
+  font: inherit;
+  padding: 0.5rem;
+}
+button {
+  background: var(--roda-header);
+  color: var(--roda-paper);
+  cursor: pointer;
+  font-weight: 700;
+  border: 1px solid var(--roda-header);
+}
+button:hover {
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid var(--roda-focus);
+  outline-offset: 2px;
+}
+.field {
+  font-weight: 600;
+  display: grid;
+  gap: 4px;
+}
+input {
+  color: var(--roda-ink);
+  background: var(--roda-paper);
+  border: 1px solid var(--roda-muted);
+  font-weight: 400;
+}
+input:disabled {
+  background: var(--roda-ground);
+  border: 1px solid var(--roda-rule);
+}
+form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+button:disabled {
+  cursor: wait;
+  background: var(--roda-muted);
+}
+.error {
+  color: #b42318;
+}
+input[aria-invalid="true"] {
+  border-color: #b42318;
+}
+.field p {
+  font-weight: 400;
+}
+.confirmation {
+  font-size: 1.125rem;
+  color: var(--roda-ink);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
