@@ -97,4 +97,20 @@ describe("GET /api/auth/me", () => {
     };
     expect(remaining.count).toBe(0);
   });
+
+  it("returns 401, clears cookie, and deletes sessions with an invalid expires_at value", async () => {
+    const { cookiePair } = await registerAndGetCookie("invalida@demo.test");
+    database.sqlite.prepare("UPDATE sessions SET expires_at = ?").run("fecha-invalida");
+
+    const response = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookiePair },
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    const remaining = database.sqlite.prepare("SELECT COUNT(*) AS count FROM sessions").get() as {
+      count: number;
+    };
+    expect(remaining.count).toBe(0);
+  });
 });

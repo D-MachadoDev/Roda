@@ -137,7 +137,8 @@ export function lookupSession(
     return null;
   }
 
-  if (Date.parse(row.expires_at) <= Date.now()) {
+  const expiresAtMs = Date.parse(row.expires_at);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
     database.sqlite.prepare("DELETE FROM sessions WHERE id = ?").run(row.session_id);
     return null;
   }
