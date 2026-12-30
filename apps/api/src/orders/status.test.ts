@@ -141,6 +141,7 @@ describe("PATCH /api/orders/:id/status", () => {
     });
 
     expect(simulated.status).toBe(500);
+    expect(await simulated.json()).toMatchObject({ code: "ORDER_STATUS_SIMULATED_FAILURE" });
     expect(simulated.headers.get("cache-control")).toBe("no-store");
 
     const check = await fetch(`${baseUrl}/api/orders/${created.id}`, {

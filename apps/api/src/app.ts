@@ -380,6 +380,7 @@ async function handleRequest(
         response,
         500,
         {
+          code: "ORDER_STATUS_SIMULATED_FAILURE",
           message: "Error simulado del servidor al actualizar el estado. No se guardó el cambio.",
         },
         { "Cache-Control": "no-store" },
