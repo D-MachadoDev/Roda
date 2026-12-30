@@ -30,6 +30,57 @@ const SCHEMA_SQL = `
 
   CREATE INDEX IF NOT EXISTS idx_sessions_workshop
     ON sessions(workshop_id);
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY NOT NULL,
+    workshop_id TEXT NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
+    public_token TEXT NOT NULL UNIQUE,
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    equipment_label TEXT NOT NULL,
+    plate_or_serial TEXT,
+    problem_description TEXT NOT NULL,
+    status TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    budget_decision TEXT,
+    budget_customer_note TEXT,
+    budget_decision_at TEXT,
+    budget_approval_method TEXT,
+    budget_approval_hash TEXT,
+    budget_verified_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_orders_workshop_updated
+    ON orders(workshop_id, updated_at);
+
+  CREATE INDEX IF NOT EXISTS idx_orders_public_token
+    ON orders(public_token);
+
+  CREATE TABLE IF NOT EXISTS budget_items (
+    id TEXT PRIMARY KEY NOT NULL,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price_cop INTEGER NOT NULL,
+    position INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_budget_items_order
+    ON budget_items(order_id);
+
+  CREATE TABLE IF NOT EXISTS order_status_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    note TEXT,
+    client_request_id TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_order_status_events_order
+    ON order_status_events(order_id);
 `;
 
 export function initDatabase(sqlite: DatabaseSync): void {

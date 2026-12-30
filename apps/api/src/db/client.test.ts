@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { initDatabase, openDatabase } from "./client.js";
 
@@ -190,6 +191,124 @@ describe("openDatabase", () => {
         .prepare("SELECT COUNT(*) AS count FROM sessions WHERE workshop_id = ?")
         .get(sampleWorkshop.id) as { count: number };
       expect(remaining.count).toBe(0);
+    } finally {
+      database.close();
+    }
+  });
+
+  it("migrates an existing workshops/sessions DB idempotently without losing data and enforces order cascades", () => {
+    const dbPath = makeTempDbPath();
+
+    // Simulate a pre-existing DB created before orders/budget tables existed.
+    const legacy = new DatabaseSync(dbPath);
+    try {
+      legacy.exec(`
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE workshops (
+          id TEXT PRIMARY KEY NOT NULL,
+          workshop_name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE sessions (
+          id TEXT PRIMARY KEY NOT NULL,
+          workshop_id TEXT NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+      legacy
+        .prepare(
+          "INSERT INTO workshops (id, workshop_name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run(
+          sampleWorkshop.id,
+          sampleWorkshop.workshopName,
+          sampleWorkshop.email,
+          sampleWorkshop.passwordHash,
+          sampleWorkshop.createdAt,
+        );
+      legacy
+        .prepare(
+          "INSERT INTO sessions (id, workshop_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run(
+          sampleSession.id,
+          sampleWorkshop.id,
+          sampleSession.tokenHash,
+          sampleSession.expiresAt,
+          sampleSession.createdAt,
+        );
+    } finally {
+      legacy.close();
+    }
+
+    const database = openDatabase(dbPath);
+    try {
+      initDatabase(database.sqlite);
+
+      // Existing rows are preserved.
+      expect(
+        database.sqlite.prepare("SELECT id FROM workshops WHERE id = ?").get(sampleWorkshop.id),
+      ).toEqual({ id: sampleWorkshop.id });
+      expect(
+        database.sqlite.prepare("SELECT id FROM sessions WHERE id = ?").get(sampleSession.id),
+      ).toEqual({ id: sampleSession.id });
+
+      // Insert order, budget item, and status event.
+      database.sqlite
+        .prepare(
+          `INSERT INTO orders (
+            id, workshop_id, public_token, customer_name, customer_phone,
+            equipment_label, plate_or_serial, problem_description, status,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          "OT-DEMO1",
+          sampleWorkshop.id,
+          "tok-public-1",
+          "Ana Demo",
+          "+573000000000",
+          "Portátil Demo",
+          "SER-123",
+          "No enciende",
+          "received",
+          sampleWorkshop.createdAt,
+          sampleWorkshop.createdAt,
+        );
+
+      database.sqlite
+        .prepare(
+          "INSERT INTO budget_items (id, order_id, description, quantity, unit_price_cop, position) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run("bi-1", "OT-DEMO1", "Revisión inicial", 1, 0, 0);
+
+      database.sqlite
+        .prepare(
+          "INSERT INTO order_status_events (id, order_id, status, note, created_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run("ev-1", "OT-DEMO1", "received", "Orden registrada.", sampleWorkshop.createdAt);
+
+      // Foreign key prevents orphan budget items.
+      expect(() =>
+        database.sqlite
+          .prepare(
+            "INSERT INTO budget_items (id, order_id, description, quantity, unit_price_cop, position) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .run("bi-orphan", "OT-MISSING", "Item", 1, 1000, 0),
+      ).toThrow(/FOREIGN KEY/i);
+
+      // Deleting workshop cascades to orders, budget items, and status events.
+      database.sqlite.prepare("DELETE FROM workshops WHERE id = ?").run(sampleWorkshop.id);
+      for (const table of ["orders", "budget_items", "order_status_events"]) {
+        const row = database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as {
+          count: number;
+        };
+        expect(row.count).toBe(0);
+      }
     } finally {
       database.close();
     }
