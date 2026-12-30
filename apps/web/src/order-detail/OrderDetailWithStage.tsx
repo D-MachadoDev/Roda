@@ -3,6 +3,7 @@ import {
   isBudgetGatedStatus,
   type OrderDetail,
   type OrderStatus,
+  type WorkshopPublicDTO,
 } from "@roda/shared";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchCurrentWorkshop, updateOrderStatus } from "../lib/api";
@@ -11,8 +12,10 @@ import { OrderStage, type StageFeedback } from "./OrderStage";
 import {
   readStageAttempt,
   type StageAttempt,
+  type StageMarker,
   stageAttemptKey,
   stageAttemptSchema,
+  stageMarker,
 } from "./stage-attempt";
 
 interface Props {
@@ -20,6 +23,7 @@ interface Props {
   workshopId: string;
   onBack: () => void;
   onSessionExpired: () => void;
+  onWorkshopChanged: (workshop: WorkshopPublicDTO) => void;
   onUnavailable: () => void;
 }
 
@@ -37,6 +41,7 @@ export function OrderDetailWithStage({
   workshopId,
   onBack,
   onSessionExpired,
+  onWorkshopChanged,
   onUnavailable,
 }: Props) {
   const storageKey = stageAttemptKey(workshopId, initialOrder.id);
@@ -47,10 +52,12 @@ export function OrderDetailWithStage({
       return { attempt: null, error: true };
     }
   });
-  const [attempt, setAttempt] = useState<StageAttempt | null>(restored.attempt);
+  const [attempt, setAttempt] = useState<StageMarker | null>(restored.attempt);
+  const [snapshot, setSnapshot] = useState<StageAttempt | null>(null);
+  const needsNote = Boolean(attempt?.hasNote && !snapshot);
   const [order, setOrder] = useState(initialOrder);
   const [selected, setSelected] = useState(initialOrder.status);
-  const [note, setNote] = useState(restored.attempt?.note ?? "");
+  const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string>();
   const [error, setError] = useState(
     restored.error
@@ -73,6 +80,7 @@ export function OrderDetailWithStage({
     try {
       window.sessionStorage.removeItem(storageKey);
       setAttempt(null);
+      setSnapshot(null);
     } catch {
       setBlocked(true);
       setError("Recarga la página antes de enviar otro cambio.");
@@ -80,16 +88,17 @@ export function OrderDetailWithStage({
     setOrder(next);
     setSelected(next.status);
     setFeedback(outcome);
-    if (outcome === "saved") setNote("");
+    if (outcome === "saved" || outcome === "resolved") setNote("");
   }
 
   async function send(snapshot: StageAttempt, retry: boolean) {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
+      const marker = stageMarker(snapshot);
       if (!retry) {
         try {
-          window.sessionStorage.setItem(storageKey, JSON.stringify(snapshot));
+          window.sessionStorage.setItem(storageKey, JSON.stringify(marker));
         } catch {
           setBlocked(true);
           setError("No pudimos preparar el cambio en esta pestaña. Recarga antes de guardar.");
@@ -97,7 +106,8 @@ export function OrderDetailWithStage({
         }
       }
       setError("");
-      setAttempt(snapshot);
+      setAttempt(marker);
+      setSnapshot(snapshot);
       setSelected(snapshot.status);
       setFeedback("saving");
       const updated = await updateOrderStatus(order.id, snapshot);
@@ -107,7 +117,8 @@ export function OrderDetailWithStage({
         setFeedback("uncertain");
         return;
       }
-      resolveAttempt(updated, "saved");
+      const recovered = snapshot.clientRequestId === restored.attempt?.clientRequestId;
+      resolveAttempt(updated, recovered ? "resolved" : "saved");
     } catch (failure) {
       if (!mounted.current) return;
       setSelected(order.status);
@@ -125,6 +136,8 @@ export function OrderDetailWithStage({
           if (currentWorkshop?.id === workshopId) {
             if (!retry) resolveAttempt(order, "rollback");
             onUnavailable();
+          } else if (currentWorkshop) {
+            onWorkshopChanged(currentWorkshop);
           } else {
             onSessionExpired();
           }
@@ -203,12 +216,32 @@ export function OrderDetailWithStage({
     setFeedback("idle");
   }
 
+  function retryAttempt() {
+    if (!attempt || blocked || inFlight.current) return;
+    if (snapshot) {
+      void send(snapshot, true);
+      return;
+    }
+    if (attempt.hasNote && !note.trim()) return;
+    const parsed = stageAttemptSchema.safeParse({
+      ...attempt,
+      note: attempt.hasNote ? note : undefined,
+    });
+    if (!parsed.success) {
+      const validation = formatValidationErrors(parsed.error);
+      setNoteError(validation.fieldErrors.note);
+      if (!validation.fieldErrors.note) setError(validation.message);
+      return;
+    }
+    void send(parsed.data, true);
+  }
+
   function editNote(value: string) {
-    if (attempt || inFlight.current || blocked) return;
+    if ((attempt && !needsNote) || inFlight.current || blocked) return;
     setNote(value);
     setNoteError(undefined);
     setError("");
-    setFeedback("idle");
+    if (!attempt) setFeedback("idle");
   }
 
   return (
@@ -233,7 +266,8 @@ export function OrderDetailWithStage({
             onSelect={selectStatus}
             onNote={editNote}
             onSave={save}
-            onRetry={attempt ? () => void send(attempt, true) : undefined}
+            recoveringNote={needsNote && !blocked}
+            onRetry={attempt && !blocked ? retryAttempt : undefined}
           />
         </>
       )}

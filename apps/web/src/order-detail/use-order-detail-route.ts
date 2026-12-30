@@ -1,5 +1,5 @@
 import type { OrderDetail } from "@roda/shared";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type OrderId = OrderDetail["id"];
 
@@ -82,5 +82,12 @@ export function useOrderDetailRoute(workshopId: string | null, resultsReady: boo
     setOrderId(null);
   }
 
-  return { orderId, openOrder, backToList };
+  const discardOrderRoute = useCallback(() => {
+    listOrigin.current = null;
+    focusResultsOnReturn.current = false;
+    window.history.replaceState(null, "", "/");
+    setOrderId(null);
+  }, []);
+
+  return { orderId, openOrder, backToList, discardOrderRoute };
 }

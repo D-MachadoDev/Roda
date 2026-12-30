@@ -32,6 +32,7 @@ import {
   type OrderState,
 } from "./order/NewOrderForm";
 import { PrivateOrderDetail } from "./order-detail/PrivateOrderDetail";
+import { stripLegacyStageNotes } from "./order-detail/stage-attempt";
 import { useOrderDetailRoute } from "./order-detail/use-order-detail-route";
 import { type OrdersFilters, OrdersList, type OrdersResult } from "./orders-list/OrdersList";
 
@@ -299,7 +300,7 @@ function WorkshopAccess() {
     view.state === "leaving" ||
     view.state === "logoutError";
   const workshopId = isOrdersView ? view.workshop.id : null;
-  const { orderId, openOrder, backToList } = useOrderDetailRoute(
+  const { orderId, openOrder, backToList, discardOrderRoute } = useOrderDetailRoute(
     workshopId,
     ordersResult.kind === "success",
   );
@@ -324,6 +325,15 @@ function WorkshopAccess() {
     setMode("login");
     setView({ state: "signedOut" });
   }, [clearInMemoryOrderFlow]);
+
+  const handleDetailWorkshopChanged = useCallback(
+    (workshop: WorkshopPublicDTO) => {
+      clearInMemoryOrderFlow();
+      discardOrderRoute();
+      confirmWorkshop(workshop);
+    },
+    [clearInMemoryOrderFlow, confirmWorkshop, discardOrderRoute],
+  );
 
   const handleWorkshopSessionChange = useCallback(
     async (previousWorkshopId: string, clearNewMarker: boolean) => {
@@ -809,6 +819,7 @@ function WorkshopAccess() {
           workshopId={workshopId}
           onBack={backToList}
           onSessionExpired={handleDetailSessionExpired}
+          onWorkshopChanged={handleDetailWorkshopChanged}
         />
       </main>
     );
@@ -1088,6 +1099,7 @@ function WorkshopAccess() {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Falta el contenedor de Roda.");
+stripLegacyStageNotes();
 createRoot(root).render(
   <StrictMode>
     <WorkshopAccess />

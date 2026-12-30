@@ -12,6 +12,7 @@ export type StageFeedback =
   | "idle"
   | "saving"
   | "saved"
+  | "resolved"
   | "rollback"
   | "conflict"
   | "approvalRequired"
@@ -27,6 +28,7 @@ export interface OrderStageProps {
   onSave: () => void;
   onRetry?: () => void;
   locked?: boolean;
+  recoveringNote?: boolean;
 }
 
 const dateFormat = new Intl.DateTimeFormat("es-CO", {
@@ -46,6 +48,7 @@ export function OrderStage({
   onSave,
   onRetry,
   locked = false,
+  recoveringNote = false,
 }: OrderStageProps) {
   const id = useId();
   const notice = useRef<HTMLParagraphElement>(null);
@@ -65,11 +68,13 @@ export function OrderStage({
     idle: "",
     saving: "Guardando cambios…",
     saved: `Cambios guardados. Etapa actual: ${current}.`,
+    resolved: `Intento resuelto. Etapa actual: ${current}. Consulta en el historial la nota que quedó registrada.`,
     rollback: `No se guardó el cambio. La última etapa confirmada es «${current}».`,
     conflict: `La orden cambió en otra sesión. La etapa vigente es «${current}». Revisa la orden y la nota antes de guardar.`,
     approvalRequired: `No se guardó el cambio. El presupuesto vigente requiere aprobación. Etapa actual: ${current}.`,
-    uncertain:
-      "No pudimos confirmar si se guardó el cambio. Reenvía el mismo cambio para comprobarlo.",
+    uncertain: recoveringNote
+      ? "No pudimos confirmar si se guardó el cambio. Vuelve a ingresar la nota original y reenvía. Si el primer envío llegó, su nota seguirá en el historial."
+      : "No pudimos confirmar si se guardó el cambio. Reenvía el mismo cambio para comprobarlo.",
   };
   const warning =
     feedback === "rollback" ||
@@ -121,7 +126,7 @@ export function OrderStage({
               id={`${id}-note`}
               rows={2}
               value={note}
-              disabled={saving || locked}
+              disabled={saving || (locked && !recoveringNote)}
               onChange={(e) => onNote(e.currentTarget.value)}
               aria-invalid={Boolean(noteError)}
               aria-describedby={`${id}-hint`}
@@ -144,7 +149,11 @@ export function OrderStage({
             {saving ? "Guardando…" : selected === order.status ? "Guardar nota" : "Guardar cambio"}
           </button>
           {feedback === "uncertain" && onRetry && (
-            <button type="button" onClick={onRetry}>
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={recoveringNote && (!note.trim() || Boolean(noteError))}
+            >
               Reenviar el mismo cambio
             </button>
           )}

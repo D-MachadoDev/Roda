@@ -175,9 +175,15 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
   expect(after.statusHistory).toHaveLength(2);
 });
 
-test("keeps an uncertain attempt across navigation and resolves it with the exact same PATCH", async ({
-  page,
-}) => {
+async function storedStageAttempts(page: Page) {
+  return page.evaluate(() =>
+    Object.entries(sessionStorage)
+      .filter(([key]) => key.startsWith("roda:pending-order-stage:"))
+      .map(([, value]) => JSON.parse(value)),
+  );
+}
+
+test("recovers a lost response without persisting or replacing its note", async ({ page }) => {
   const order = await createOrder(page, "stage-uncertain");
   const endpoint = `**/api/orders/${order.id}/status`;
   const attempts: UpdateOrderStatusInput[] = [];
@@ -202,17 +208,38 @@ test("keeps an uncertain attempt across navigation and resolves it with the exac
   await expect(stageLabel(page)).toHaveText("Recibido");
   await expect(stageNote(page)).toBeDisabled();
   expect((await readOrder(page, order.id)).statusHistory).toHaveLength(2);
+  const [firstAttempt] = attempts;
+  if (!firstAttempt) throw new Error("Missing original PATCH");
+  const { note: originalNote, ...metadata } = firstAttempt;
+  expect(originalNote).toBe("Nota única después de un corte.");
+  expect(await storedStageAttempts(page)).toEqual([{ ...metadata, hasNote: true }]);
   await page.getByRole("button", { name: "Volver al listado" }).click();
   await page.getByRole("button", { name: /Abrir orden/ }).click();
+  // A tab opened with the previous version is upgraded without restoring the legacy note.
+  await page.evaluate((legacy) => {
+    const key = Object.keys(sessionStorage).find((entry) =>
+      entry.startsWith("roda:pending-order-stage:"),
+    );
+    if (!key) throw new Error("Missing stage marker");
+    sessionStorage.setItem(key, JSON.stringify(legacy));
+  }, firstAttempt);
   await page.reload();
+  expect(await storedStageAttempts(page)).toEqual([{ ...metadata, hasNote: true }]);
   await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
   await expect(page.getByRole("button", { name: "Guardar nota" })).toBeDisabled();
   expect(attempts).toHaveLength(1);
-
-  await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
-  await expect(page.getByRole("status")).toContainText("Cambios guardados");
+  await expect(stageNote(page)).toHaveValue("");
+  const resend = page.getByRole("button", { name: "Reenviar el mismo cambio" });
+  await expect(resend).toBeDisabled();
+  await stageNote(page).fill("Texto distinto reingresado.");
+  expect(attempts).toHaveLength(1);
+  await resend.click();
+  await expect(page.getByRole("status")).toContainText("Intento resuelto");
   expect(attempts).toHaveLength(2);
-  expect(attempts[1]).toEqual(attempts[0]);
+  expect(attempts[1]).toEqual({ ...metadata, note: "Texto distinto reingresado." });
+  await expect(history(page).filter({ hasText: originalNote })).toHaveCount(1);
+  await expect(history(page).filter({ hasText: "Texto distinto reingresado." })).toHaveCount(0);
+  expect(await storedStageAttempts(page)).toEqual([]);
   const after = await readOrder(page, order.id);
   expect(after.version).toBe(2);
   expect(after.statusHistory).toHaveLength(2);
@@ -244,7 +271,8 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
   await expect(stageLabel(page)).toHaveText("Recibido");
   await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
   expect((await readOrder(page, order.id)).statusHistory).toHaveLength(1);
-  await expect(stageNote(page)).toBeDisabled();
+  await expect(stageNote(page)).toHaveValue("");
+  await stageNote(page).fill("Nota privada del primer taller.");
 
   // The browser stays on the old order while the session ends.
   expect((await page.request.post("/api/auth/logout")).status()).toBe(200);
@@ -253,6 +281,14 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
   expect((await expired).status()).toBe(401);
   await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
   await expect(stageNote(page)).toHaveCount(0);
+  expect(await storedStageAttempts(page)).toEqual([
+    {
+      status: original.status,
+      expectedVersion: original.expectedVersion,
+      clientRequestId: original.clientRequestId,
+      hasNote: true,
+    },
+  ]);
 
   await createOrder(page, "stage-other");
   await page.reload();
@@ -269,13 +305,15 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
     ).status(),
   ).toBe(200);
   await page.reload();
-  await expect(stageNote(page)).toHaveValue("Nota privada del primer taller.");
+  await expect(stageNote(page)).toHaveValue("");
   await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
+  await stageNote(page).fill("Nota privada del primer taller.");
 
   const resend = page.waitForRequest(endpoint);
   await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
   expect((await resend).postDataJSON()).toEqual(original);
-  await expect(page.getByRole("status")).toContainText("Cambios guardados");
+  await expect(page.getByRole("status")).toContainText("Intento resuelto");
+  expect(await storedStageAttempts(page)).toEqual([]);
 
   // The original request finally reaches the server after the explicit retry.
   const late = await page.request.patch(path, { data: original });
@@ -284,4 +322,42 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
   expect(after.status).toBe("diagnosing");
   expect(after.version).toBe(2);
   expect(after.statusHistory).toHaveLength(2);
+});
+
+test("keeps only A's attempt when PATCH returns 404 after another tab signs in as B", async ({
+  page,
+  context,
+}) => {
+  const orderA = await createOrder(page, "stage-switch-a");
+  await page.goto(`/ordenes/${orderA.id}?q=privado&page=2`);
+  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  const note = "Nota del taller A que no salió de memoria.";
+  await stageNote(page).fill(note);
+
+  const other = await context.newPage();
+  expect((await other.request.post("/api/auth/logout")).status()).toBe(200);
+  const orderB = await createOrder(other, "stage-switch-b");
+  const patch = page.waitForResponse(`**/api/orders/${orderA.id}/status`);
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  expect((await patch).status()).toBe(404);
+  await expect(page.getByRole("alert").filter({ hasText: "Cambió el taller" })).toBeFocused();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toHaveCount(0);
+  await expect(stageNote(page)).toHaveCount(0);
+  expect((await readOrder(other, orderB.id)).statusHistory).toEqual(orderB.statusHistory);
+  expect(await storedStageAttempts(page)).toEqual([
+    {
+      clientRequestId: expect.any(String),
+      expectedVersion: orderA.version,
+      status: "diagnosing",
+      hasNote: true,
+    },
+  ]);
+  expect(await page.evaluate(() => Object.keys(sessionStorage))).toContainEqual(
+    expect.stringMatching(new RegExp(`^roda:pending-order-stage:.*:${orderA.id}$`)),
+  );
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+  expect(JSON.stringify(await storedStageAttempts(page))).not.toContain(note);
 });
