@@ -12,10 +12,12 @@
     "start:api": "pnpm --filter @roda/api start",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:e2e": "playwright test",
     "check": "biome check ."
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }
