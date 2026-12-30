@@ -5,6 +5,7 @@ import {
   createOrderSchema,
   formatValidationErrors,
   type ListOrdersQueryParsed,
+  listOrdersQuerySchema,
   loginSchema,
   type OrderDetail,
   type RegisterInput,
@@ -33,7 +34,44 @@ import {
 import { type OrdersFilters, OrdersList, type OrdersResult } from "./orders-list/OrdersList";
 
 const DEFAULT_ORDERS_QUERY: ListOrdersQueryParsed = { page: 1, pageSize: 10 };
-const EMPTY_ORDERS_FILTERS: OrdersFilters = { q: "", status: "" };
+
+function filtersFromQuery(query: ListOrdersQueryParsed): OrdersFilters {
+  return {
+    q: query.q ?? "",
+    status: query.status ?? "",
+  };
+}
+
+function readOrdersQueryFromUrl(): ListOrdersQueryParsed {
+  const raw = Object.fromEntries(new URLSearchParams(window.location.search).entries());
+  const parsed = listOrdersQuerySchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_ORDERS_QUERY;
+}
+
+function buildOrdersSearch(query: ListOrdersQueryParsed): string {
+  const params = new URLSearchParams();
+  if (query.q) {
+    params.set("q", query.q);
+  }
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.page > 1) {
+    params.set("page", String(query.page));
+  }
+  if (query.pageSize !== DEFAULT_ORDERS_QUERY.pageSize) {
+    params.set("pageSize", String(query.pageSize));
+  }
+  const serialized = params.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+function pushOrdersQueryUrl(query: ListOrdersQueryParsed): void {
+  const nextSearch = buildOrdersSearch(query);
+  if (window.location.search === nextSearch) return;
+  const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+  window.history.pushState(null, "", nextUrl);
+}
 
 const fields = [
   { name: "workshopName", label: "Nombre del taller", type: "text", autoComplete: "organization" },
@@ -160,6 +198,11 @@ function WorkshopAccess() {
     "idle" | "checking" | "notVisible" | "error"
   >("idle");
   const [ordersReloadTick, setOrdersReloadTick] = useState(0);
+  const [ordersQuery, setOrdersQuery] = useState<ListOrdersQueryParsed>(readOrdersQueryFromUrl);
+  const [ordersDraft, setOrdersDraft] = useState<OrdersFilters>(() =>
+    filtersFromQuery(readOrdersQueryFromUrl()),
+  );
+  const [ordersSearchError, setOrdersSearchError] = useState<string | undefined>(undefined);
   const [ordersResult, setOrdersResult] = useState<OrdersResult>({ kind: "loading" });
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
   const activeWorkshopIdRef = useRef<string | null>(null);
@@ -227,6 +270,7 @@ function WorkshopAccess() {
     activeWorkshopIdRef.current = null;
     ordersRequestRef.current += 1;
     setOrdersResult({ kind: "loading" });
+    setOrdersSearchError(undefined);
     setDetailNotice(null);
     attemptKeyRef.current = null;
     pendingAttemptRef.current = null;
@@ -235,6 +279,17 @@ function WorkshopAccess() {
     setStoredCheckStatus("idle");
     setDraft(createInitialDraft());
     setOrderState({ kind: "editing" });
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextQuery = readOrdersQueryFromUrl();
+      setOrdersQuery(nextQuery);
+      setOrdersDraft(filtersFromQuery(nextQuery));
+      setOrdersSearchError(undefined);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
   useEffect(() => {
@@ -251,7 +306,7 @@ function WorkshopAccess() {
     const controller = new AbortController();
     setOrdersResult({ kind: "loading" });
 
-    listOrders(DEFAULT_ORDERS_QUERY, controller.signal)
+    listOrders(ordersQuery, controller.signal)
       .then((data) => {
         if (
           controller.signal.aborted ||
@@ -285,7 +340,7 @@ function WorkshopAccess() {
     return () => {
       controller.abort();
     };
-  }, [activeWorkshopId, ordersReloadTick, clearInMemoryOrderFlow]);
+  }, [activeWorkshopId, ordersQuery, ordersReloadTick, clearInMemoryOrderFlow]);
 
   function clearOrderAttempt(workshopId?: string) {
     attemptKeyRef.current = null;
@@ -334,6 +389,11 @@ function WorkshopAccess() {
       await logoutWorkshop();
       // Conserva la clave pendiente por taller en sessionStorage para reanudar si el taller vuelve a entrar.
       clearInMemoryOrderFlow();
+      setOrdersQuery(DEFAULT_ORDERS_QUERY);
+      setOrdersDraft(filtersFromQuery(DEFAULT_ORDERS_QUERY));
+      if (window.location.search) {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+      }
       setMode("login");
       setView({ state: "signedOut" });
     } catch {
@@ -644,6 +704,57 @@ function WorkshopAccess() {
     pendingAttempt.notVisibleYet &&
     pendingAttempt.payload !== null;
 
+  const handleDraftChange = useCallback((next: OrdersFilters) => {
+    setOrdersDraft(next);
+    setOrdersSearchError(undefined);
+  }, []);
+
+  const handleSearchOrders = useCallback(() => {
+    const parsed = listOrdersQuerySchema.safeParse({
+      q: ordersDraft.q,
+      status: ordersDraft.status || undefined,
+      page: 1,
+      pageSize: ordersQuery.pageSize,
+    });
+    if (!parsed.success) {
+      const formatted = formatValidationErrors(parsed.error);
+      setOrdersSearchError(formatted.fieldErrors.q ?? formatted.message);
+      return;
+    }
+    setOrdersSearchError(undefined);
+    setOrdersDraft(filtersFromQuery(parsed.data));
+    setOrdersQuery(parsed.data);
+    pushOrdersQueryUrl(parsed.data);
+    setOrdersReloadTick((tick) => tick + 1);
+  }, [ordersDraft, ordersQuery.pageSize]);
+
+  const handleClearOrders = useCallback(() => {
+    const nextQuery: ListOrdersQueryParsed = {
+      page: 1,
+      pageSize: ordersQuery.pageSize,
+    };
+    setOrdersSearchError(undefined);
+    setOrdersDraft(filtersFromQuery(nextQuery));
+    setOrdersQuery(nextQuery);
+    pushOrdersQueryUrl(nextQuery);
+    setOrdersReloadTick((tick) => tick + 1);
+  }, [ordersQuery.pageSize]);
+
+  const handleOrdersPage = useCallback(
+    (nextPage: number) => {
+      const parsed = listOrdersQuerySchema.safeParse({
+        ...ordersQuery,
+        page: nextPage,
+      });
+      if (!parsed.success) return;
+      setOrdersSearchError(undefined);
+      setOrdersQuery(parsed.data);
+      pushOrdersQueryUrl(parsed.data);
+      setOrdersReloadTick((tick) => tick + 1);
+    },
+    [ordersQuery],
+  );
+
   const handleOpenOrder = useCallback((id: string) => {
     setDetailNotice(`El detalle de la orden ${id} aún no está disponible en esta vista.`);
   }, []);
@@ -842,13 +953,14 @@ function WorkshopAccess() {
             </p>
           )}
           <OrdersList
-            query={DEFAULT_ORDERS_QUERY}
-            draft={EMPTY_ORDERS_FILTERS}
+            query={ordersQuery}
+            draft={ordersDraft}
+            searchError={ordersSearchError}
             result={ordersResult}
-            onDraft={() => {}}
-            onSearch={() => setOrdersReloadTick((tick) => tick + 1)}
-            onClear={() => setOrdersReloadTick((tick) => tick + 1)}
-            onPage={() => setOrdersReloadTick((tick) => tick + 1)}
+            onDraft={handleDraftChange}
+            onSearch={handleSearchOrders}
+            onClear={handleClearOrders}
+            onPage={handleOrdersPage}
             onOpen={handleOpenOrder}
             onCreate={
               storedPendingKey || view.state === "leaving"
