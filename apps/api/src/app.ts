@@ -18,7 +18,7 @@ import {
 import type { LocalDatabase } from "./db/client.js";
 import { parseCookies, readJsonBody } from "./http/request.js";
 import { sendJson } from "./http/response.js";
-import { createOrder, listOrders } from "./orders/service.js";
+import { createOrder, getOrderDetail, listOrders } from "./orders/service.js";
 
 export interface ApiServerOptions {
   database?: LocalDatabase;
@@ -183,6 +183,31 @@ async function handleRequest(
 
     const order = createOrder(options.database, session.workshop.id, parsed.data);
     sendJson(response, 201, order, { "Cache-Control": "no-store" });
+    return;
+  }
+
+  const orderDetailMatch = pathname?.match(/^\/api\/orders\/([^/]+)$/);
+  if (options.database && request.method === "GET" && orderDetailMatch?.[1]) {
+    const cookies = parseCookies(request.headers.cookie);
+    const rawToken = cookies.get(SESSION_COOKIE_NAME);
+    const session = lookupSession(options.database, rawToken);
+    if (!session) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (rawToken && rawToken.length > 0) {
+        headers["Set-Cookie"] = buildClearSessionCookie(isProduction);
+      }
+      sendJson(response, 401, { message: "Debes iniciar sesión para continuar." }, headers);
+      return;
+    }
+
+    const orderId = decodeURIComponent(orderDetailMatch[1]);
+    const order = getOrderDetail(options.database, session.workshop.id, orderId);
+    if (!order) {
+      sendJson(response, 404, { message: "Orden no encontrada." }, { "Cache-Control": "no-store" });
+      return;
+    }
+
+    sendJson(response, 200, order, { "Cache-Control": "no-store" });
     return;
   }
 

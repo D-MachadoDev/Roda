@@ -178,6 +178,161 @@ export function listOrders(
   };
 }
 
+interface OrderRow {
+  id: string;
+  workshop_id: string;
+  public_token: string;
+  customer_name: string;
+  customer_phone: string;
+  equipment_label: string;
+  plate_or_serial: string | null;
+  problem_description: string;
+  status: string;
+  version: number;
+  budget_decision: string | null;
+  budget_customer_note: string | null;
+  budget_decision_at: string | null;
+  budget_approval_method: string | null;
+  budget_approval_hash: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function buildOrderDetail(database: LocalDatabase, row: OrderRow): OrderDetail {
+  const itemRows = database.sqlite
+    .prepare(
+      `SELECT id, description, quantity, unit_price_cop
+       FROM budget_items
+       WHERE order_id = ?
+       ORDER BY position ASC`,
+    )
+    .all(row.id) as Array<{
+    id: string;
+    description: string;
+    quantity: number;
+    unit_price_cop: number;
+  }>;
+
+  const budgetItems: BudgetItemDTO[] = itemRows.map((item) => ({
+    id: item.id,
+    description: item.description,
+    quantity: item.quantity,
+    unitPriceCop: item.unit_price_cop,
+    lineTotalCop: item.quantity * item.unit_price_cop,
+  }));
+
+  const eventRows = database.sqlite
+    .prepare(
+      `SELECT id, status, note, created_at
+       FROM order_status_events
+       WHERE order_id = ?
+       ORDER BY created_at ASC`,
+    )
+    .all(row.id) as Array<{
+    id: string;
+    status: string;
+    note: string | null;
+    created_at: string;
+  }>;
+
+  const statusHistory: OrderStatusEventDTO[] = eventRows.map((event) => ({
+    id: event.id,
+    status: toOrderStatus(event.status),
+    note: event.note,
+    createdAt: event.created_at,
+  }));
+
+  const budgetTotalCop = calculateBudgetTotalCop(budgetItems);
+  const budgetHash = computeBudgetHash(budgetItems);
+  const decision = toBudgetDecision(row.budget_decision);
+  const isVerified =
+    decision !== null &&
+    row.budget_approval_method === "sms_otp" &&
+    Boolean(row.budget_approval_hash) &&
+    budgetHash !== null &&
+    row.budget_approval_hash === budgetHash;
+
+  const approval =
+    decision && row.budget_decision_at
+      ? {
+          decision,
+          customerNote: row.budget_customer_note,
+          decidedAt: row.budget_decision_at,
+          verified: isVerified,
+          verificationMethod:
+            row.budget_approval_method === "sms_otp" ? ("sms_otp" as const) : null,
+          budgetHash: row.budget_approval_hash ?? null,
+        }
+      : null;
+
+  let budgetVerificationState: OrderDetail["budgetVerificationState"] = "pending";
+  if (budgetItems.length === 0) {
+    budgetVerificationState = "missing_budget";
+  } else if (decision === "approved" && isVerified) {
+    budgetVerificationState = "approved_verified";
+  } else if (decision === "rejected" && isVerified) {
+    budgetVerificationState = "rejected_verified";
+  } else if (decision && row.budget_approval_method === "sms_otp") {
+    budgetVerificationState = "stale";
+  } else if (decision) {
+    budgetVerificationState = "unverified_legacy";
+  }
+
+  return {
+    id: row.id,
+    publicToken: row.public_token,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    equipmentLabel: row.equipment_label,
+    plateOrSerial: row.plate_or_serial,
+    problemDescription: row.problem_description,
+    status: toOrderStatus(row.status),
+    version: row.version ?? 1,
+    budgetTotalCop,
+    budgetDecision: decision,
+    budgetItems,
+    photos: [],
+    statusHistory,
+    approval,
+    budgetHash,
+    budgetVerificationState,
+    isFreeBudget: budgetItems.length > 0 && budgetTotalCop === 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function findOwnedOrderRow(
+  database: LocalDatabase,
+  orderId: string,
+  workshopId: string,
+): OrderRow | undefined {
+  return database.sqlite
+    .prepare(
+      `SELECT
+        id, workshop_id, public_token, customer_name, customer_phone,
+        equipment_label, plate_or_serial, problem_description, status,
+        version, budget_decision, budget_customer_note, budget_decision_at,
+        budget_approval_method, budget_approval_hash, created_at, updated_at
+       FROM orders
+       WHERE id = ? AND workshop_id = ?
+       LIMIT 1`,
+    )
+    .get(orderId, workshopId) as OrderRow | undefined;
+}
+
+export function getOrderDetail(
+  database: LocalDatabase,
+  workshopId: string,
+  orderId: string,
+): OrderDetail | null {
+  const row = findOwnedOrderRow(database, orderId, workshopId);
+  if (!row) {
+    return null;
+  }
+  return buildOrderDetail(database, row);
+}
+
 export function createOrder(
   database: LocalDatabase,
   workshopId: string,
