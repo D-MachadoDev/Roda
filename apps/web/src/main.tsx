@@ -3,6 +3,7 @@ import {
   type CreateOrderParsed,
   calculateBudgetTotalCop,
   createOrderSchema,
+  emailLinkStartSchema,
   formatValidationErrors,
   type ListOrdersQueryParsed,
   listOrdersQuerySchema,
@@ -14,8 +15,17 @@ import {
 } from "@roda/shared";
 import { type FormEvent, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { CompleteProfilePage } from "./CompleteProfilePage";
+import { BrandMark } from "./components/BrandMark";
+import {
+  consumeAccessReturn,
+  GoogleGlyph,
+  startGoogleAccess,
+  useAccessProviders,
+} from "./GoogleAccess";
 import {
   ApiError,
+  apiRequest,
   createOrderWithAttempt,
   fetchCurrentWorkshop,
   getOrderAttempt,
@@ -24,7 +34,15 @@ import {
   logoutWorkshop,
   registerWorkshop,
 } from "./lib/api";
+import { initializeTheme } from "./lib/theme";
+import { getWorkshopVocabulary } from "./lib/vocabulary";
+import type { IntakePhoto } from "./order/IntakePhotos";
+import { uploadOrderPhoto } from "./Photos";
+import { consumePasswordResetToken, ResetPasswordPage } from "./ResetPasswordPage";
+import { RodaAccess } from "./RodaAccess";
+import { Tracking } from "./Tracking";
 import "./index.css";
+import { AppLayout } from "./AppLayout";
 import {
   NewOrderForm,
   type OrderDraft,
@@ -35,6 +53,8 @@ import { PrivateOrderDetail } from "./order-detail/PrivateOrderDetail";
 import { stripLegacyStageNotes } from "./order-detail/stage-attempt";
 import { useOrderDetailRoute } from "./order-detail/use-order-detail-route";
 import { type OrdersFilters, OrdersList, type OrdersResult } from "./orders-list/OrdersList";
+
+import "./flow-states.css";
 
 const DEFAULT_ORDERS_QUERY: ListOrdersQueryParsed = { page: 1, pageSize: 10 };
 
@@ -102,6 +122,7 @@ function createInitialDraft(): OrderDraft {
   return {
     customerName: "",
     customerPhone: "",
+    customerEmail: "",
     equipmentLabel: "",
     plateOrSerial: "",
     problemDescription: "",
@@ -181,18 +202,27 @@ interface PendingAttempt {
 
 type View =
   | { state: "loading" | "sessionChanging" | "unavailable" | "ready" | "signedOut" | "pending" }
+  | { state: "emailRequested" | "accessChanged" | "demoPending" }
   | { state: "error"; message: string; errors: Record<string, string> }
   | {
       state: "success" | "current" | "leaving" | "logoutError" | "newOrder" | "orderCreated";
       workshop: WorkshopPublicDTO;
       order?: OrderDetail;
       conflictResolved?: boolean;
+      photoWarning?: boolean;
+      logoutFailed?: boolean;
       sessionNotice?: string;
     };
 
+const tracking = /^\/seguimiento(?:\/|$)/.test(location.pathname);
+const accessReturn = tracking ? null : consumeAccessReturn();
+
 function WorkshopAccess() {
+  const callback = useRef(accessReturn);
+  const providers = useAccessProviders();
+  const demoPending = useRef(false);
   const [view, setView] = useState<View>({ state: "loading" });
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "email">(accessReturn?.intent ?? "login");
   const [draft, setDraft] = useState<OrderDraft>(createInitialDraft);
   const [orderState, setOrderState] = useState<OrderState>({ kind: "editing" });
   const [pendingAttempt, setPendingAttempt] = useState<PendingAttempt | null>(null);
@@ -200,6 +230,7 @@ function WorkshopAccess() {
   const [storedCheckStatus, setStoredCheckStatus] = useState<
     "idle" | "checking" | "notVisible" | "error"
   >("idle");
+  const [intakePhotos, setIntakePhotos] = useState<readonly IntakePhoto[]>([]);
   const [ordersReloadTick, setOrdersReloadTick] = useState(0);
   const [ordersQuery, setOrdersQuery] = useState<ListOrdersQueryParsed>(DEFAULT_ORDERS_QUERY);
   const [ordersDraft, setOrdersDraft] = useState<OrdersFilters>(() =>
@@ -212,13 +243,18 @@ function WorkshopAccess() {
   const ordersRequestRef = useRef(0);
   const attemptKeyRef = useRef<string | null>(null);
   const pendingAttemptRef = useRef<PendingAttempt | null>(null);
-  const orderInFlightRef = useRef(false);
+  const orderOperationRef = useRef<symbol | null>(null);
   const registering = mode === "register";
-  const busyText = registering ? "Registrando taller…" : "Entrando…";
+  const byEmail = mode === "email";
+  const busyText = byEmail
+    ? "Solicitando enlace…"
+    : registering
+      ? "Registrando taller…"
+      : "Entrando…";
   const feedback = useRef<HTMLParagraphElement>(null);
   const newOrderHeadingRef = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const pending = view.state === "pending";
+  const pending = view.state === "pending" || view.state === "demoPending";
 
   const bindOrdersLocation = useCallback((confirmedId: string, workshopChanged = false) => {
     const historyState = window.history.state;
@@ -261,8 +297,13 @@ function WorkshopAccess() {
     fetchCurrentWorkshop(signal)
       .then((workshop) => {
         if (signal.aborted) return;
-        if (workshop === null) setView({ state: "ready" });
-        else if (typeof workshop?.workshopName === "string" && workshop.workshopName.trim()) {
+        const result = callback.current;
+        callback.current = null;
+        if (workshop === null) {
+          setView(
+            result ? { state: "error", message: result.message, errors: {} } : { state: "ready" },
+          );
+        } else if (typeof workshop?.workshopName === "string" && workshop.workshopName.trim()) {
           confirmWorkshop(workshop);
         } else setView({ state: "unavailable" });
       })
@@ -273,15 +314,26 @@ function WorkshopAccess() {
   }, [view.state, confirmWorkshop]);
 
   useEffect(() => {
+    if ("workshop" in view && view.logoutFailed) {
+      feedback.current?.focus();
+      return;
+    }
     if (view.state === "newOrder") {
       newOrderHeadingRef.current?.focus();
       return;
     }
-    if (view.state === "signedOut") form.current?.querySelector("input")?.focus();
+    if (view.state === "signedOut" || view.state === "accessChanged")
+      form.current?.querySelector("input")?.focus();
     if (
-      ["error", "success", "unavailable", "current", "logoutError", "orderCreated"].includes(
-        view.state,
-      )
+      [
+        "emailRequested",
+        "error",
+        "success",
+        "unavailable",
+        "current",
+        "logoutError",
+        "orderCreated",
+      ].includes(view.state)
     ) {
       const invalid = form.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
       (invalid ?? feedback.current)?.focus();
@@ -289,9 +341,15 @@ function WorkshopAccess() {
   }, [view]);
 
   function selectMode(next: typeof mode) {
-    if (mode === next || pending) return;
+    if (
+      mode === next ||
+      pending ||
+      demoPending.current ||
+      (next === "email" && !providers?.emailLink)
+    )
+      return;
     setMode(next);
-    setView({ state: "ready" });
+    setView({ state: byEmail || next === "email" ? "accessChanged" : "ready" });
   }
 
   const isOrdersView =
@@ -304,11 +362,14 @@ function WorkshopAccess() {
     workshopId,
     ordersResult.kind === "success",
   );
-  const activeWorkshopId = orderId ? null : workshopId;
+  const profilePending = "workshop" in view && view.workshop.onboardingCompletedAt === null;
+  const activeWorkshopId =
+    orderId || view.state === "leaving" || profilePending ? null : workshopId;
 
   const clearInMemoryOrderFlow = useCallback(() => {
     activeWorkshopIdRef.current = null;
     ordersRequestRef.current += 1;
+    orderOperationRef.current = null;
     setOrdersResult({ kind: "loading" });
     setOrdersSearchError(undefined);
     attemptKeyRef.current = null;
@@ -317,6 +378,7 @@ function WorkshopAccess() {
     setStoredPendingKey(null);
     setStoredCheckStatus("idle");
     setDraft(createInitialDraft());
+    setIntakePhotos([]);
     setOrderState({ kind: "editing" });
   }, []);
 
@@ -438,6 +500,7 @@ function WorkshopAccess() {
   function resetOrderFlow(workshopId?: string) {
     clearOrderAttempt(workshopId);
     setDraft(createInitialDraft());
+    setIntakePhotos([]);
     setOrderState({ kind: "editing" });
   }
 
@@ -456,6 +519,7 @@ function WorkshopAccess() {
     setPendingAttempt(null);
     setStoredPendingKey(key);
     setDraft(createInitialDraft());
+    setIntakePhotos([]);
     setOrderState({ kind: "editing" });
     setView({ state: "newOrder", workshop });
   }
@@ -466,6 +530,10 @@ function WorkshopAccess() {
   }
 
   async function leave(workshop: WorkshopPublicDTO) {
+    if (view.state === "newOrder" && orderOperationRef.current) return;
+    activeWorkshopIdRef.current = null;
+    orderOperationRef.current = null;
+    setStoredCheckStatus((status) => (status === "checking" ? "idle" : status));
     setView({ state: "leaving", workshop });
     try {
       await logoutWorkshop();
@@ -473,13 +541,19 @@ function WorkshopAccess() {
       clearInMemoryOrderFlow();
       setOrdersQuery(DEFAULT_ORDERS_QUERY);
       setOrdersDraft(filtersFromQuery(DEFAULT_ORDERS_QUERY));
-      if (window.location.search) {
+      if (orderId) {
+        discardOrderRoute();
+      } else if (window.location.search) {
         window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
       }
       setMode("login");
       setView({ state: "signedOut" });
     } catch {
-      setView({ state: "logoutError", workshop });
+      if (view.state === "newOrder" || view.state === "orderCreated") {
+        setView({ ...view, logoutFailed: true });
+      } else {
+        setView({ state: "logoutError", workshop });
+      }
     }
   }
 
@@ -504,20 +578,29 @@ function WorkshopAccess() {
 
   async function checkStoredAttempt(workshop: WorkshopPublicDTO) {
     const key = storedPendingKey ?? readStoredAttemptKey(workshop.id);
-    if (!key || orderInFlightRef.current) return;
-    orderInFlightRef.current = true;
+    if (!key || orderOperationRef.current) return;
+    const operation = Symbol();
+    orderOperationRef.current = operation;
     setStoredCheckStatus("checking");
     try {
       const recovered = await getOrderAttempt(workshop.id, key);
+      if (orderOperationRef.current !== operation) return;
       if (recovered) {
         clearOrderAttempt(workshop.id);
         setDraft(createInitialDraft());
+        setIntakePhotos([]);
         setOrderState({ kind: "editing" });
-        setView({ state: "orderCreated", workshop, order: recovered });
+        setView({
+          state: "orderCreated",
+          workshop,
+          order: recovered,
+          photoWarning: intakePhotos.length > 0,
+        });
         return;
       }
       setStoredCheckStatus("notVisible");
     } catch (error) {
+      if (orderOperationRef.current !== operation) return;
       if (error instanceof ApiError && error.status === 401) {
         clearInMemoryOrderFlow();
         setMode("login");
@@ -530,12 +613,12 @@ function WorkshopAccess() {
       }
       setStoredCheckStatus("error");
     } finally {
-      orderInFlightRef.current = false;
+      if (orderOperationRef.current === operation) orderOperationRef.current = null;
     }
   }
 
   async function checkOrderAttempt(workshop: WorkshopPublicDTO) {
-    if (orderInFlightRef.current) return;
+    if (orderOperationRef.current) return;
     const current = pendingAttemptRef.current;
     const attemptKey = current?.key ?? attemptKeyRef.current;
     if (!attemptKey) {
@@ -543,15 +626,23 @@ function WorkshopAccess() {
       return;
     }
 
-    orderInFlightRef.current = true;
+    const operation = Symbol();
+    orderOperationRef.current = operation;
     setOrderState({ kind: "checking" });
     try {
       const recovered = await getOrderAttempt(workshop.id, attemptKey);
+      if (orderOperationRef.current !== operation) return;
       if (recovered) {
         clearOrderAttempt(workshop.id);
         setDraft(createInitialDraft());
+        setIntakePhotos([]);
         setOrderState({ kind: "editing" });
-        setView({ state: "orderCreated", workshop, order: recovered });
+        setView({
+          state: "orderCreated",
+          workshop,
+          order: recovered,
+          photoWarning: intakePhotos.length > 0,
+        });
         return;
       }
       // 404 ATTEMPT_NOT_VISIBLE no garantiza que el PUT anterior no llegue tarde.
@@ -566,6 +657,7 @@ function WorkshopAccess() {
         "Aún no vemos la orden, pero el envío anterior podría llegar tarde. Vuelve a comprobar o reenvía el mismo intento.",
       );
     } catch (error) {
+      if (orderOperationRef.current !== operation) return;
       if (error instanceof ApiError && error.status === 401) {
         clearInMemoryOrderFlow();
         setMode("login");
@@ -582,7 +674,7 @@ function WorkshopAccess() {
         "No pudimos comprobar el estado de la orden. Inténtalo de nuevo antes de enviarla.",
       );
     } finally {
-      orderInFlightRef.current = false;
+      if (orderOperationRef.current === operation) orderOperationRef.current = null;
     }
   }
 
@@ -591,8 +683,9 @@ function WorkshopAccess() {
     attemptKey: string,
     payload: CreateOrderParsed,
   ) {
-    if (orderInFlightRef.current) return;
-    orderInFlightRef.current = true;
+    if (orderOperationRef.current) return;
+    const operation = Symbol();
+    orderOperationRef.current = operation;
     const hadPriorStoredMarker = readStoredAttemptKey(workshop.id) !== null;
     const snapshot: PendingAttempt = { key: attemptKey, payload, notVisibleYet: false };
     pendingAttemptRef.current = snapshot;
@@ -604,11 +697,25 @@ function WorkshopAccess() {
     setOrderState({ kind: "saving" });
     try {
       const order = await createOrderWithAttempt(workshop.id, attemptKey, payload);
+      if (orderOperationRef.current !== operation) return;
+      let photoWarning = false;
+      for (const photo of intakePhotos) {
+        if (orderOperationRef.current !== operation) return;
+        try {
+          await uploadOrderPhoto(order.id, workshop.id, photo.file, photo.caption, photo.visible);
+        } catch {
+          photoWarning = true;
+          break;
+        }
+      }
+      if (orderOperationRef.current !== operation) return;
       clearOrderAttempt(workshop.id);
       setDraft(createInitialDraft());
+      setIntakePhotos([]);
       setOrderState({ kind: "editing" });
-      setView({ state: "orderCreated", workshop, order });
+      setView({ state: "orderCreated", workshop, order, photoWarning });
     } catch (error) {
+      if (orderOperationRef.current !== operation) return;
       if (error instanceof ApiError && error.status === 400) {
         clearOrderAttempt(workshop.id);
         setOrderState({
@@ -635,9 +742,11 @@ function WorkshopAccess() {
         // El mismo intento ya fue registrado con otros datos: consulta la orden real sin afirmar que se editaron.
         try {
           const existing = await getOrderAttempt(workshop.id, attemptKey);
+          if (orderOperationRef.current !== operation) return;
           if (existing) {
             clearOrderAttempt(workshop.id);
             setDraft(createInitialDraft());
+            setIntakePhotos([]);
             setOrderState({ kind: "editing" });
             setView({
               state: "orderCreated",
@@ -648,6 +757,7 @@ function WorkshopAccess() {
             return;
           }
         } catch (lookupError) {
+          if (orderOperationRef.current !== operation) return;
           if (lookupError instanceof ApiError && lookupError.status === 401) {
             clearInMemoryOrderFlow();
             setMode("login");
@@ -674,15 +784,16 @@ function WorkshopAccess() {
         "No se confirmó el guardado. Comprueba si la orden se creó antes de volver a enviarla.",
       );
     } finally {
-      orderInFlightRef.current = false;
+      if (orderOperationRef.current === operation) orderOperationRef.current = null;
     }
   }
 
   async function saveOrder(workshop: WorkshopPublicDTO) {
-    if (orderInFlightRef.current || pendingAttemptRef.current) return;
+    if (orderOperationRef.current || pendingAttemptRef.current) return;
     const rawPayload = {
       customerName: draft.customerName,
       customerPhone: draft.customerPhone,
+      customerEmail: draft.customerEmail,
       equipmentLabel: draft.equipmentLabel,
       plateOrSerial: draft.plateOrSerial,
       problemDescription: draft.problemDescription,
@@ -705,18 +816,46 @@ function WorkshopAccess() {
 
   async function resendPendingOrder(workshop: WorkshopPublicDTO) {
     const current = pendingAttemptRef.current;
-    if (!current?.payload || !current.notVisibleYet || orderInFlightRef.current) return;
+    if (!current?.payload || !current.notVisibleYet || orderOperationRef.current) return;
     await submitAttemptPayload(workshop, current.key, current.payload);
+  }
+
+  async function enterDemo() {
+    if (mode !== "login" || pending || demoPending.current || !providers?.demoLogin) return;
+    demoPending.current = true;
+    setView({ state: "demoPending" });
+    try {
+      const result = await apiRequest<{ workshop: WorkshopPublicDTO }>("/api/auth/demo", {
+        method: "POST",
+      });
+      if (!result?.workshop?.id || !result.workshop.workshopName) throw new Error();
+      confirmWorkshop(result.workshop);
+    } catch {
+      setView({
+        state: "error",
+        message: "No pudimos abrir el taller de demostración. Inténtalo de nuevo.",
+        errors: {},
+      });
+    } finally {
+      demoPending.current = false;
+    }
+  }
+
+  function enterGoogle() {
+    if (mode === "email" || pending || demoPending.current || !providers?.google) return;
+    startGoogleAccess(mode);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || demoPending.current || (byEmail && !providers?.emailLink)) return;
     const values = new FormData(event.currentTarget);
     const input = Object.fromEntries(values);
-    const parsed = registering
-      ? { mode: "register" as const, ...registerSchema.safeParse(input) }
-      : { mode: "login" as const, ...loginSchema.safeParse(input) };
+    const parsed = byEmail
+      ? { mode: "email" as const, ...emailLinkStartSchema.safeParse({ email: input.email }) }
+      : registering
+        ? { mode: "register" as const, ...registerSchema.safeParse(input) }
+        : { mode: "login" as const, ...loginSchema.safeParse(input) };
     if (!parsed.success) {
       const { message, fieldErrors } = formatValidationErrors(parsed.error);
       setView({ state: "error", message, errors: fieldErrors });
@@ -724,6 +863,24 @@ function WorkshopAccess() {
     }
 
     setView({ state: "pending" });
+    if (parsed.mode === "email") {
+      try {
+        const result = await apiRequest<{ ok: boolean }>("/api/auth/email/start", {
+          method: "POST",
+          body: JSON.stringify({ email: parsed.data.email }),
+        });
+        if (result?.ok !== true) throw new Error();
+        setView({ state: "emailRequested" });
+      } catch {
+        setView({
+          state: "error",
+          message:
+            "No pudimos confirmar la solicitud. Revisa tu correo antes de volver a intentarlo.",
+          errors: {},
+        });
+      }
+      return;
+    }
     try {
       const workshop =
         parsed.mode === "register"
@@ -764,24 +921,27 @@ function WorkshopAccess() {
     setOrdersSearchError(undefined);
   }, []);
 
-  const handleSearchOrders = useCallback(() => {
-    const parsed = listOrdersQuerySchema.safeParse({
-      q: ordersDraft.q,
-      status: ordersDraft.status || undefined,
-      page: 1,
-      pageSize: ordersQuery.pageSize,
-    });
-    if (!parsed.success) {
-      const formatted = formatValidationErrors(parsed.error);
-      setOrdersSearchError(formatted.fieldErrors.q ?? formatted.message);
-      return;
-    }
-    setOrdersSearchError(undefined);
-    setOrdersDraft(filtersFromQuery(parsed.data));
-    setOrdersQuery(parsed.data);
-    pushOrdersQueryUrl(parsed.data);
-    setOrdersReloadTick((tick) => tick + 1);
-  }, [ordersDraft, ordersQuery.pageSize]);
+  const handleSearchOrders = useCallback(
+    (filters = ordersDraft) => {
+      const parsed = listOrdersQuerySchema.safeParse({
+        q: filters.q,
+        status: filters.status || undefined,
+        page: 1,
+        pageSize: ordersQuery.pageSize,
+      });
+      if (!parsed.success) {
+        const formatted = formatValidationErrors(parsed.error);
+        setOrdersSearchError(formatted.fieldErrors.q ?? formatted.message);
+        return;
+      }
+      setOrdersSearchError(undefined);
+      setOrdersDraft(filtersFromQuery(parsed.data));
+      setOrdersQuery(parsed.data);
+      pushOrdersQueryUrl(parsed.data);
+      setOrdersReloadTick((tick) => tick + 1);
+    },
+    [ordersDraft, ordersQuery.pageSize],
+  );
 
   const handleClearOrders = useCallback(() => {
     const nextQuery: ListOrdersQueryParsed = {
@@ -810,46 +970,160 @@ function WorkshopAccess() {
     [ordersQuery],
   );
 
-  if (orderId && workshopId) {
+  const identity = isOrdersView ? (
+    <p
+      className="sr-only lg:not-sr-only lg:truncate text-sm font-semibold"
+      ref={view.state === "logoutError" || view.sessionNotice ? undefined : feedback}
+      tabIndex={-1}
+    >
+      {view.state === "success" ? (
+        <>
+          Registraste <strong>{view.workshop.workshopName}</strong> en Roda.
+        </>
+      ) : (
+        <>{view.workshop.workshopName}</>
+      )}
+    </p>
+  ) : "workshop" in view ? (
+    <strong className="sr-only lg:not-sr-only lg:truncate text-sm font-semibold">
+      {view.workshop.workshopName}
+    </strong>
+  ) : undefined;
+  const logout =
+    "workshop" in view ? (
+      <button
+        type="button"
+        className="ot-header-link ot-btn text-sm font-medium whitespace-nowrap disabled:opacity-60"
+        disabled={view.state === "leaving" || (isNewOrder && orderBusy)}
+        onClick={() => leave(view.workshop)}
+      >
+        {view.state === "leaving" ? "Cerrando sesión…" : "Cerrar sesión"}
+      </button>
+    ) : undefined;
+  const logoutError = "workshop" in view && (view.state === "logoutError" || view.logoutFailed) && (
+    <p role="alert" className="error" ref={feedback} tabIndex={-1}>
+      No pudimos confirmar el cierre de sesión. Inténtalo de nuevo.
+    </p>
+  );
+
+  if (isOrdersView && profilePending) {
     return (
-      <main>
-        <PrivateOrderDetail
-          key={`${workshopId}:${orderId}`}
-          orderId={orderId}
-          workshopId={workshopId}
-          onBack={backToList}
-          onSessionExpired={handleDetailSessionExpired}
-          onWorkshopChanged={handleDetailWorkshopChanged}
-        />
-      </main>
+      <CompleteProfilePage
+        key={view.workshop.id}
+        workshop={view.workshop}
+        onComplete={confirmWorkshop}
+      />
     );
   }
 
+  if (orderId && workshopId) {
+    const leaving = view.state === "leaving";
+    return (
+      <AppLayout
+        page="detail"
+        onList={leaving ? undefined : backToList}
+        identity={identity}
+        email={"workshop" in view ? view.workshop.email : undefined}
+        logout={logout}
+      >
+        {logoutError}
+        {leaving && <p role="status">Cerrando sesión…</p>}
+        <div hidden={leaving} inert={leaving}>
+          <PrivateOrderDetail
+            key={`${workshopId}:${orderId}`}
+            orderId={orderId}
+            workshopId={workshopId}
+            onBack={backToList}
+            onSessionExpired={handleDetailSessionExpired}
+            onWorkshopChanged={handleDetailWorkshopChanged}
+            suppressFocus={leaving || view.state === "logoutError"}
+          />
+        </div>
+      </AppLayout>
+    );
+  }
+
+  function returnToList() {
+    if (view.state !== "newOrder" && view.state !== "orderCreated") return;
+    if (view.state === "newOrder") {
+      if (orderLocked) return;
+      const hasInput =
+        draft.customerName ||
+        draft.customerPhone ||
+        draft.customerEmail ||
+        draft.equipmentLabel ||
+        draft.plateOrSerial ||
+        draft.problemDescription ||
+        intakePhotos.length > 0 ||
+        draft.budgetItems.length > 1 ||
+        draft.budgetItems.some(
+          (line) => line.description || line.unitPriceCop || line.quantity !== "1",
+        );
+      if (hasInput && !window.confirm("¿Volver a órdenes y descartar los datos sin guardar?"))
+        return;
+      // Si hay clave fijada tras recarga, se conserva al volver al taller.
+      if (!storedPendingKey) {
+        resetOrderFlow();
+      } else {
+        attemptKeyRef.current = null;
+        setDraft(createInitialDraft());
+        setIntakePhotos([]);
+        setOrderState({ kind: "editing" });
+      }
+    }
+    setView({ state: "current", workshop: view.workshop });
+  }
+  const create =
+    isOrdersView && !storedPendingKey && view.state !== "leaving"
+      ? () => openNewOrder(view.workshop)
+      : undefined;
   return (
-    <main>
-      {!isOrdersView && (
-        <header>
-          <img src="/roda-icon.svg" width="44" height="44" alt="" />
+    <AppLayout
+      page={
+        isOrdersView
+          ? "list"
+          : isNewOrder
+            ? "intake"
+            : view.state === "orderCreated"
+              ? "saved"
+              : "access"
+      }
+      onList={isNewOrder && orderLocked ? undefined : returnToList}
+      onCreate={create}
+      identity={identity}
+      email={"workshop" in view ? view.workshop.email : undefined}
+      logout={logout}
+    >
+      {(isNewOrder || view.state === "orderCreated") && logoutError}
+      {isNewOrder && (
+        <header className="ot-operating-head mx-auto mb-5 flex max-w-5xl flex-wrap items-end justify-between gap-3">
           <div>
-            <h1
-              ref={isNewOrder ? newOrderHeadingRef : undefined}
-              tabIndex={isNewOrder ? -1 : undefined}
+            <button
+              type="button"
+              className="ot-back text-sm font-medium"
+              disabled={orderLocked}
+              onClick={returnToList}
             >
-              {isNewOrder ? "Nueva orden" : "Roda"}
+              ← Volver a órdenes
+            </button>
+            <h1 className="ot-page-title mt-1.5" ref={newOrderHeadingRef} tabIndex={-1}>
+              Nueva orden de reparación
             </h1>
-            {view.state === "orderCreated" ? (
-              <p>Orden registrada</p>
-            ) : isNewOrder ? (
-              <p>{view.workshop.workshopName}</p>
-            ) : view.state === "loading" || view.state === "unavailable" ? null : (
-              <p>Acceso al taller</p>
-            )}
+            <p className="mt-1 max-w-2xl text-[14px] text-ot-muted">
+              {getWorkshopVocabulary().intakeSubtitle}
+            </p>
           </div>
+          <span className="rounded border border-ot-rule bg-ot-paper px-3 py-1.5 text-[12.5px] font-medium text-ot-secondary ot-tabular">
+            {intakePhotos.length} {intakePhotos.length === 1 ? "foto" : "fotos"} ·{" "}
+            {draft.budgetItems.length} {draft.budgetItems.length === 1 ? "concepto" : "conceptos"}
+          </span>
         </header>
       )}
       {isNewOrder ? (
-        <>
+        <div className="mx-auto max-w-5xl space-y-4">
           <NewOrderForm
+            photos={intakePhotos}
+            onPhotos={setIntakePhotos}
             draft={draft}
             state={orderState}
             totalCop={computeDraftTotalCop(draft.budgetItems)}
@@ -889,39 +1163,40 @@ function WorkshopAccess() {
               Reenviar mismo intento
             </button>
           )}
-          <button
-            type="button"
-            disabled={orderLocked}
-            onClick={() => {
-              if (orderLocked) return;
-              // Si hay clave fijada tras recarga, se conserva al volver al taller.
-              if (!storedPendingKey) {
-                resetOrderFlow();
-              } else {
-                attemptKeyRef.current = null;
-                setDraft(createInitialDraft());
-                setOrderState({ kind: "editing" });
-              }
-              setView({ state: "current", workshop: view.workshop });
-            }}
-          >
-            Volver al taller
-          </button>
-        </>
+        </div>
       ) : view.state === "loading" || view.state === "sessionChanging" ? (
-        <p role="status">Verificando sesión…</p>
+        <RodaAccess modes={null} form={<p role="status">Verificando sesión…</p>} />
       ) : view.state === "unavailable" ? (
-        <>
-          <p role="alert" className="error" ref={feedback} tabIndex={-1}>
-            No pudimos verificar tu sesión.
-          </p>
-          <button type="button" onClick={() => setView({ state: "loading" })}>
-            Reintentar
-          </button>
-        </>
+        <RodaAccess
+          modes={null}
+          form={
+            <>
+              <p role="alert" className="error" ref={feedback} tabIndex={-1}>
+                No pudimos verificar tu sesión.
+              </p>
+              <button
+                className="ot-btn ot-secondary-action mt-3"
+                type="button"
+                onClick={() => setView({ state: "loading" })}
+              >
+                Reintentar
+              </button>
+            </>
+          }
+        />
       ) : view.state === "orderCreated" && view.order ? (
-        <>
-          <p className="confirmation" ref={feedback} tabIndex={-1}>
+        <section className="ot-sheet mx-auto max-w-lg space-y-4" aria-labelledby="saved-title">
+          <header className="flex items-center gap-3 border-b border-ot-rule-soft pb-3">
+            <BrandMark size={38} />
+            <h1 id="saved-title" className="ot-page-title">
+              Orden registrada
+            </h1>
+          </header>
+          <p
+            className="text-sm text-ot-secondary"
+            ref={view.logoutFailed ? undefined : feedback}
+            tabIndex={-1}
+          >
             {view.conflictResolved ? (
               <>
                 El intento anterior ya estaba registrado como orden <strong>{view.order.id}</strong>{" "}
@@ -937,55 +1212,33 @@ function WorkshopAccess() {
               </>
             )}
           </p>
-          <button type="button" onClick={() => openNewOrder(view.workshop)}>
-            Nueva orden
-          </button>
-          <button
-            type="button"
-            onClick={() => setView({ state: "current", workshop: view.workshop })}
-          >
-            Volver al taller
-          </button>
-        </>
-      ) : "workshop" in view ? (
-        <>
-          <div className="workshop-bar">
-            <div className="workshop-bar-id">
-              <img src="/roda-icon.svg" width="32" height="32" alt="" />
-              <p
-                className="confirmation"
-                ref={view.state === "logoutError" || view.sessionNotice ? undefined : feedback}
-                tabIndex={-1}
-              >
-                {view.state === "success" ? (
-                  <>
-                    Registraste <strong>{view.workshop.workshopName}</strong> en Roda.
-                  </>
-                ) : (
-                  <>
-                    Tu taller · <strong>{view.workshop.workshopName}</strong>
-                  </>
-                )}
-              </p>
-            </div>
+          {view.photoWarning && (
+            <p role="alert" className="error">
+              La orden se guardó, pero no pudimos confirmar todas las fotos. Revisa el detalle antes
+              de volver a subirlas.
+            </p>
+          )}
+          <div className="ot-action-row">
             <button
+              className="ot-btn min-h-11 rounded-md bg-ot-action px-4 py-2 text-[14px] font-extrabold text-ot-on-action hover:bg-ot-action-hover"
               type="button"
-              disabled={view.state === "leaving"}
-              onClick={() => leave(view.workshop)}
+              onClick={() => openNewOrder(view.workshop)}
             >
-              {view.state === "leaving" ? "Cerrando sesión…" : "Cerrar sesión"}
+              Nueva orden
+            </button>
+            <button type="button" className="ot-btn ot-secondary-action" onClick={returnToList}>
+              Volver al taller
             </button>
           </div>
+        </section>
+      ) : "workshop" in view ? (
+        <>
           {view.sessionNotice && (
             <p role="alert" className="error" ref={feedback} tabIndex={-1}>
               {view.sessionNotice}
             </p>
           )}
-          {view.state === "logoutError" && (
-            <p role="alert" className="error" ref={feedback} tabIndex={-1}>
-              No pudimos confirmar el cierre de sesión. Inténtalo de nuevo.
-            </p>
-          )}
+          {logoutError}
           {storedPendingKey && (
             <div className="pending-attempt-box">
               <p role="status">
@@ -1000,13 +1253,17 @@ function WorkshopAccess() {
               <div className="pending-attempt-actions">
                 <button
                   type="button"
-                  disabled={storedCheckStatus === "checking"}
+                  disabled={view.state === "leaving" || storedCheckStatus === "checking"}
                   onClick={() => void checkStoredAttempt(view.workshop)}
                 >
                   Comprobar orden
                 </button>
                 {storedCheckStatus === "notVisible" && (
-                  <button type="button" onClick={() => reenterOrderWithStoredKey(view.workshop)}>
+                  <button
+                    type="button"
+                    disabled={view.state === "leaving"}
+                    onClick={() => reenterOrderWithStoredKey(view.workshop)}
+                  >
                     Volver a ingresar los datos
                   </button>
                 )}
@@ -1014,6 +1271,10 @@ function WorkshopAccess() {
             </div>
           )}
           <OrdersList
+            key={view.workshop.id}
+            disabled={view.state === "leaving"}
+            onRefresh={() => setOrdersReloadTick((tick) => tick + 1)}
+            onSessionCheck={() => void handleWorkshopSessionChange(view.workshop.id, false)}
             query={ordersQuery}
             draft={ordersDraft}
             searchError={ordersSearchError}
@@ -1023,85 +1284,214 @@ function WorkshopAccess() {
             onClear={handleClearOrders}
             onPage={handleOrdersPage}
             onOpen={(id) => {
-              if (view.state !== "leaving" && !orderInFlightRef.current) openOrder(id);
+              if (view.state !== "leaving" && !orderOperationRef.current) openOrder(id);
             }}
-            onCreate={
-              storedPendingKey || view.state === "leaving"
-                ? undefined
-                : () => openNewOrder(view.workshop)
-            }
+            onCreate={create}
           />
         </>
       ) : (
-        <>
-          <fieldset className="modes" disabled={pending} aria-label="Modo de acceso">
-            <button type="button" aria-pressed={!registering} onClick={() => selectMode("login")}>
-              Entrar
-            </button>
-            <button type="button" aria-pressed={registering} onClick={() => selectMode("register")}>
-              Crear cuenta
-            </button>
-          </fieldset>
-          <form key={mode} ref={form} method="post" noValidate onSubmit={submit}>
+        <RodaAccess
+          modes={
             <fieldset
+              className="access-modes mb-4 grid grid-cols-2 gap-1 rounded-md border border-ot-control bg-ot-surface-alt p-1"
               disabled={pending}
-              aria-label={registering ? "Datos del taller" : "Datos de acceso"}
+              aria-label="Modo de acceso"
             >
-              {fields
-                .filter((field) => registering || field.name !== "workshopName")
-                .map(({ name, label, type, autoComplete }) => (
-                  <div className="field" key={name}>
-                    <label htmlFor={name}>{label}</label>
-                    <input
-                      id={name}
-                      name={name}
-                      type={type}
-                      autoComplete={
-                        !registering && type === "password" ? "current-password" : autoComplete
-                      }
-                      required
-                      aria-invalid={Boolean(fieldErrors[name])}
-                      aria-describedby={
-                        fieldErrors[name]
-                          ? `${name}-error`
-                          : registering && name === "password"
-                            ? "hint"
-                            : undefined
-                      }
-                    />
-                    {fieldErrors[name] ? (
-                      <p className="error" id={`${name}-error`}>
-                        {fieldErrors[name]}
-                      </p>
-                    ) : registering && name === "password" ? (
-                      <p id="hint">De 8 a 128 caracteres.</p>
-                    ) : null}
-                  </div>
-                ))}
+              <button
+                type="button"
+                className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
+                aria-pressed={!registering}
+                onClick={() => selectMode("login")}
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
+                aria-pressed={registering}
+                onClick={() => selectMode("register")}
+              >
+                Crear cuenta
+              </button>
             </fieldset>
-            {view.state === "error" && !fields.some(({ name }) => fieldErrors[name]) && (
-              <p className="error" ref={feedback} tabIndex={-1} role="alert">
-                {view.message}
-              </p>
-            )}
-            <button type="submit" disabled={pending}>
-              {pending ? busyText : registering ? "Registrar taller" : "Iniciar sesión"}
-            </button>
-            <span role="status" className="sr-only">
-              {pending ? busyText : ""}
-            </span>
-          </form>
-        </>
+          }
+          google={
+            byEmail ? null : (
+              <>
+                <button
+                  type="button"
+                  className="ot-btn flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-ot-control bg-ot-paper px-4 py-2 text-[14.5px] font-bold text-ot-ink hover:bg-ot-surface-alt disabled:opacity-60"
+                  disabled={pending || !providers?.google}
+                  aria-describedby={providers?.google ? undefined : "roda-google-status"}
+                  onClick={enterGoogle}
+                >
+                  <GoogleGlyph /> Continuar con Google
+                </button>
+                {!providers?.google && (
+                  <small
+                    className="text-[12px] text-ot-muted"
+                    id="roda-google-status"
+                    role="status"
+                  >
+                    {providers === null
+                      ? "Comprobando el acceso con Google…"
+                      : "Google no está disponible. Usa tu correo y contraseña."}
+                  </small>
+                )}
+              </>
+            )
+          }
+          form={
+            <form
+              className="space-y-3.5"
+              key={registering ? "register" : "login"}
+              ref={form}
+              method="post"
+              onInput={() => {
+                if (view.state === "emailRequested") setView({ state: "ready" });
+              }}
+              noValidate
+              onSubmit={submit}
+            >
+              <fieldset
+                className="space-y-3.5"
+                disabled={pending}
+                aria-label={registering ? "Datos del taller" : "Datos de acceso"}
+              >
+                {fields
+                  .filter((field) =>
+                    byEmail ? field.name === "email" : registering || field.name !== "workshopName",
+                  )
+                  .map(({ name, label, type, autoComplete }) => (
+                    <div className="field" key={name}>
+                      <label
+                        className="mb-1 block text-[14px] font-semibold text-ot-ink"
+                        htmlFor={name}
+                      >
+                        {label}
+                      </label>
+                      <input
+                        className="min-h-11 w-full rounded-md border border-ot-control bg-ot-paper px-3 py-2 text-base text-ot-ink sm:text-[15px]"
+                        id={name}
+                        name={name}
+                        type={type}
+                        autoComplete={
+                          !registering && type === "password" ? "current-password" : autoComplete
+                        }
+                        required
+                        aria-invalid={Boolean(fieldErrors[name])}
+                        aria-describedby={
+                          fieldErrors[name]
+                            ? `${name}-error`
+                            : registering && name === "password"
+                              ? "hint"
+                              : undefined
+                        }
+                      />
+                      {fieldErrors[name] ? (
+                        <p className="error" id={`${name}-error`}>
+                          {fieldErrors[name]}
+                        </p>
+                      ) : registering && name === "password" ? (
+                        <p id="hint">De 8 a 128 caracteres.</p>
+                      ) : null}
+                    </div>
+                  ))}
+              </fieldset>
+              {view.state === "error" && !fields.some(({ name }) => fieldErrors[name]) && (
+                <p className="error" ref={feedback} tabIndex={-1} role="alert">
+                  {view.message}
+                </p>
+              )}
+              {view.state === "emailRequested" && (
+                <p role="status" ref={feedback} tabIndex={-1}>
+                  Si el correo es válido, recibirás un enlace para entrar. Revisa también el correo
+                  no deseado.
+                </p>
+              )}
+              <button
+                className="ot-btn min-h-12 w-full rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
+                type="submit"
+                disabled={pending}
+              >
+                {view.state === "pending"
+                  ? busyText
+                  : byEmail
+                    ? "Enviar enlace a mi correo"
+                    : registering
+                      ? "Crear cuenta del taller"
+                      : "Entrar al panel"}
+              </button>
+              <span role="status" className="sr-only">
+                {view.state === "pending" ? busyText : ""}
+              </span>
+            </form>
+          }
+          demo={
+            mode === "login" && providers?.demoLogin ? (
+              <>
+                <button
+                  type="button"
+                  disabled={pending}
+                  className="ot-btn min-h-11 w-full rounded-md border border-ot-control bg-ot-paper px-4 py-2 text-[14.5px] font-bold text-ot-ink hover:bg-ot-surface-alt disabled:opacity-60"
+                  onClick={() => void enterDemo()}
+                >
+                  {view.state === "demoPending"
+                    ? "Abriendo el taller de prueba…"
+                    : "Entrar con cuenta demo"}
+                </button>
+                <span role="status" className="sr-only">
+                  {view.state === "demoPending" ? "Abriendo el taller de prueba…" : ""}
+                </span>
+              </>
+            ) : null
+          }
+          passwordReset={
+            mode === "login" && providers?.passwordReset && !pending ? (
+              <a
+                className="inline-flex min-h-11 items-center text-[13px] font-semibold text-ot-link underline underline-offset-2"
+                href="/recuperar-contrasena"
+              >
+                ¿Olvidaste tu contraseña?
+              </a>
+            ) : null
+          }
+          emailLink={
+            byEmail ? (
+              <button
+                className="inline-flex min-h-11 items-center text-[13px] font-semibold text-ot-link underline underline-offset-2"
+                type="button"
+                disabled={pending}
+                onClick={() => selectMode("login")}
+              >
+                Volver a entrar con contraseña
+              </button>
+            ) : mode === "login" && providers?.emailLink ? (
+              <button
+                type="button"
+                disabled={pending}
+                className="inline-flex min-h-11 items-center text-[13px] font-semibold text-ot-link underline underline-offset-2"
+                onClick={() => selectMode("email")}
+              >
+                Recibir enlace sin contraseña
+              </button>
+            ) : null
+          }
+        />
       )}
-    </main>
+    </AppLayout>
   );
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Falta el contenedor de Roda.");
-stripLegacyStageNotes();
-createRoot(root).render(
-  <StrictMode>
-    <WorkshopAccess />
-  </StrictMode>,
-);
+initializeTheme();
+const reset = location.pathname === "/restablecer-contrasena";
+const forgot = location.pathname === "/recuperar-contrasena";
+const resetToken = consumePasswordResetToken();
+if (!tracking && !reset && !forgot) stripLegacyStageNotes();
+
+let page = <WorkshopAccess />;
+if (tracking) page = <Tracking token={location.pathname.split("/")[2] ?? ""} />;
+else if (reset || forgot) page = <ResetPasswordPage reset={reset} token={resetToken} />;
+createRoot(root).render(<StrictMode>{page}</StrictMode>);
