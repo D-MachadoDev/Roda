@@ -95,6 +95,12 @@ for (const width of [375, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    if (width === 375) {
+      const photoInput = page.getByLabel("Elegir foto", { exact: true });
+      await page.getByRole("button", { name: "Guardar foto" }).press("Enter");
+      await expect(page.getByText("Elige una foto antes de guardar.")).toBeVisible();
+      await expect(photoInput).toBeFocused();
+    }
     const consent = page.getByLabel("Mostrar al cliente");
     async function upload(caption: string, visible: boolean) {
       await expect(consent).not.toBeChecked();
@@ -306,6 +312,24 @@ for (const width of [375, 1440]) {
         .locator("figure")
         .filter({ has: editor.getByAltText(photo.caption) });
       await photoCard.getByRole("button", { name: "Eliminar foto" }).press("Enter");
+      if (width === 1440) {
+        const unavailable = (route: import("@playwright/test").Route) =>
+          route.fulfill({ status: 404, json: { message: "No encontrado." } });
+        const missingDelete = (route: import("@playwright/test").Route) =>
+          route.request().method() === "DELETE" ? unavailable(route) : route.continue();
+        await editor.route(`**${photo.url}`, missingDelete);
+        await editor.route(`**${privatePath}`, unavailable, { times: 1 });
+        await photoCard.getByRole("button", { name: "Confirmar eliminación" }).press("Enter");
+        await expect(
+          editor.getByText("No pudimos confirmar la eliminación. Recarga la orden."),
+        ).toBeVisible();
+        await expect(editor.getByText("La foto ya no aparece en la orden.")).toHaveCount(0);
+        await expect(editor.getByAltText(photo.caption)).toBeVisible();
+        await editor.unroute(`**${photo.url}`, missingDelete);
+        await editor.getByRole("button", { name: "Recargar orden" }).click();
+        await expect(editor.getByAltText(photo.caption)).toBeVisible();
+        await photoCard.getByRole("button", { name: "Eliminar foto" }).press("Enter");
+      }
       if (width === 375) {
         const deletedInAnotherTab = await editor.request.delete(photo.url, {
           headers: { "X-Expected-Workshop-Id": workshop.id },

@@ -35,7 +35,12 @@ stop_workers() {
   workers=()
 }
 
-start 18764 provider --provider-tests
+start 18764 fresh
+node apps/worker/test/fresh.mjs
+stop_workers
+
+mkdir "$work/baseline-state"
+RODA_LOCAL_STATE="$work/baseline-state" start 18764 provider --provider-tests
 start 18765 no-provider
 node --test apps/worker/test/password-budget.spec.mjs
 stop_workers
@@ -52,6 +57,8 @@ stop_workers
 RODA_LOCAL_STATE="$work/public-state" RODA_SEED_FIXTURES=false start 18764 reopen --provider-tests
 node apps/worker/test/reopen.mjs
 stop_workers
+node apps/worker/test/persistence.mjs "$work/baseline-state" "$work/public-state"
 
 start 18764 recovery --provider-tests
 node --test apps/worker/test/review-corrections.mjs
+node apps/worker/test/browser.mjs

@@ -34,4 +34,4 @@ pnpm test:worker
 pnpm test:e2e
 ```
 
-Probé el arranque con dependencias existentes. Sigue pendiente repetir la instalación en un equipo limpio. Las pruebas de navegador requieren Chromium de Playwright. Pruebo localmente Google y Resend con respuestas de prueba. Para usar proveedores reales, hace falta configurar los servicios y verificar el dominio. [Manual del taller](MANUAL.md) · [Arquitectura](docs/ARCHITECTURE.md)
+Probé el arranque con dependencias existentes. Sigue pendiente repetir la instalación en un equipo limpio. Con `pnpm test:worker` compruebo los límites de fotos en una base nueva y comparo los datos históricos antes y después de reabrir el Worker. Las pruebas en Chromium requieren el navegador de Playwright, también para la comprobación de privacidad de `pnpm test:worker`. Pruebo localmente Google y Resend con respuestas de prueba. Para usar proveedores reales, hace falta configurar los servicios y verificar el dominio. [Manual del taller](MANUAL.md) · [Arquitectura](docs/ARCHITECTURE.md)

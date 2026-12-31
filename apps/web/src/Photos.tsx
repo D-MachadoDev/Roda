@@ -208,10 +208,18 @@ export function PhotoEditor({
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 404) throw error;
         const updated = await getOrderDetail(order.id, AbortSignal.timeout(15_000));
-        if (updated) {
-          onRefresh(updated);
-        } else {
+        if (!updated) {
           setUncertain(true);
+          setConfirmPhoto(null);
+          setMessage("No pudimos confirmar la eliminación. Recarga la orden.");
+          heading.current?.focus();
+          return;
+        }
+        onRefresh(updated);
+        if (updated.photos.some((photo) => photo.id === photoId)) {
+          setMessage("");
+          setRemoveError("La foto sigue en la orden. Inténtalo de nuevo.");
+          return;
         }
       }
       setConfirmPhoto(null);
@@ -233,8 +241,12 @@ export function PhotoEditor({
   async function save(form: HTMLFormElement) {
     const data = new FormData(form);
     const file = data.get("photo");
-    if (busy || removing || confirmPhoto || uncertain || !(file instanceof File) || !file.size)
+    if (busy || removing || confirmPhoto || uncertain) return;
+    if (!(file instanceof File) || !file.size) {
+      setMessage("Elige una foto antes de guardar.");
+      form.querySelector<HTMLInputElement>('input[name="photo"]')?.focus();
       return;
+    }
     setBusy(true);
     setMessage("Guardando foto…");
     let saved = false;
@@ -345,7 +357,6 @@ export function PhotoEditor({
         >
           <PhotoPicker
             name="photo"
-            required
             accept="image/jpeg,image/png,image/webp"
             selection={selectedFilename}
             onChange={(event) => setSelectedFilename(event.currentTarget.files?.[0]?.name ?? "")}

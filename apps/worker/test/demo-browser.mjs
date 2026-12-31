@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium, expect } from "@playwright/test";
 
-const origin = "http://localhost:5178";
 const mode = process.argv[2] ?? "demo";
+const origin =
+  mode === "oauth"
+    ? `http://127.0.0.1:${Number(process.env.RODA_PORT ?? 18764)}`
+    : `http://localhost:${Number(process.env.RODA_DEMO_PORT ?? 5178)}`;
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
 
 async function context(width) {
@@ -62,10 +65,10 @@ async function demoJourney() {
     await page.getByRole("searchbox", { name: "Buscar orden" }).fill("NKD");
     await page.getByRole("button", { name: "Buscar", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Bicicleta GW Lynx" })).toHaveCount(0);
-    await page.getByRole("button", { name: /Abrir orden/ }).click();
+    await page.getByRole("button", { name: /Ver detalle.*Moto AKT NKD 125/ }).click();
     await expect(page.getByRole("heading", { name: "Moto AKT NKD 125" })).toBeVisible();
     const share = page.getByRole("region", { name: "Compartir seguimiento" });
-    const liveLink = share.getByRole("link", { name: /Ver seguimiento/ });
+    const liveLink = share.getByRole("link", { name: /Abrir vista pública/ });
     const destination = await liveLink.getAttribute("href");
     assert.match(destination, /\/seguimiento\/[^/]+$/);
     await share.getByRole("button", { name: "Copiar enlace" }).click();
@@ -82,9 +85,9 @@ async function demoJourney() {
     await popup.close();
     if (width === 1440) {
       await page.goto(`${origin}/ordenes`);
-      await page.locator('[data-order-id="OT-DE000001"]').click();
-      await expect(page.locator(".detail-total strong")).toContainText("$ 0 COP");
-      await page.getByRole("radio", { name: /En diagnóstico/ }).check();
+      await page.getByRole("button", { name: /Ver detalle.*Bicicleta GW Lynx/ }).click();
+      await expect(page.getByLabel("Total del presupuesto")).toContainText("$ 0 COP");
+      await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
       await page.getByLabel("Nota para el historial (opcional)").fill(testNote);
       await page.getByRole("button", { name: "Guardar cambio" }).click();
       await expect(page.getByText(testNote, { exact: false })).toBeVisible();
@@ -112,6 +115,16 @@ async function demoJourney() {
   }
 }
 
+async function openPanel(page) {
+  const profile = page.getByRole("heading", { name: "Completa tu taller" });
+  const orders = page.getByRole("heading", { name: "Órdenes del taller" });
+  await expect(profile.or(orders)).toBeVisible();
+  if (await profile.isVisible()) {
+    await page.getByRole("button", { name: "Guardar y entrar al panel" }).click();
+  }
+  await expect(orders).toBeVisible();
+}
+
 async function oauthJourney() {
   const { result, external } = await context(1440);
   const page = await result.newPage();
@@ -125,9 +138,9 @@ async function oauthJourney() {
     assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
     assert.equal(
       authorization.searchParams.get("redirect_uri"),
-      `${origin}/api/auth/google/callback`,
+      "https://roda.example.test/api/auth/google/callback",
     );
-    const callback = new URL(authorization.searchParams.get("redirect_uri"));
+    const callback = new URL("/api/auth/google/callback", origin);
     callback.searchParams.set("state", authorization.searchParams.get("state"));
     const choice = callbacks.shift();
     if (choice === "cancel") callback.searchParams.set("error", "access_denied");
@@ -157,14 +170,14 @@ async function oauthJourney() {
     if (resultType === "cancel") {
       await expect(page.getByRole("alert")).toContainText("Cancelaste");
       await expect(page.getByRole("alert")).toBeFocused();
-      await expect(page.getByRole("button", { name: "Crear cuenta" })).toHaveAttribute(
+      await expect(page.getByRole("button", { name: "Crear cuenta", exact: true })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
       continue;
     }
+    await openPanel(page);
     await expect(page).toHaveURL(`${origin}/ordenes`);
-    await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
     const who = await result.request.get(`${origin}/api/auth/me`).then((res) => res.json());
     identities.push(who.workshop.id);
     await expect(page.getByText("Mi taller", { exact: true })).toBeVisible();
@@ -176,15 +189,17 @@ async function oauthJourney() {
   await page.getByRole("button", { name: "Recibir enlace sin contraseña" }).click();
   await expect(page.getByLabel("Contraseña")).toHaveCount(0);
   await page.getByLabel("Correo electrónico").fill("email@example.test");
-  await page.getByRole("button", { name: "Solicitar enlace" }).click();
+  await page.getByRole("button", { name: "Enviar enlace a mi correo" }).click();
   await expect(page.getByText(/Si el correo es válido/)).toBeVisible();
   const { mail, exchanges } = await result.request
     .get(`${origin}/api/local-test/events`)
     .then((res) => res.json());
   assert.equal(exchanges.length, 2);
   assert.equal(mail.length, 1);
-  const emailLink = mail[0].text.match(/http:\/\/[^\s]+/)[0];
-  await page.goto(emailLink);
+  const emailLink = new URL(mail[0].text.match(/https:\/\/[^\s]+/)[0]);
+  assert.equal(emailLink.origin, "https://roda.example.test");
+  await page.goto(`${origin}${emailLink.pathname}${emailLink.search}`);
+  await openPanel(page);
   await expect(page.getByText("Legacy email", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.getByLabel("Correo electrónico").fill("password@example.test");
@@ -193,6 +208,7 @@ async function oauthJourney() {
   await expect(page.getByRole("alert")).toBeFocused();
   await page.getByLabel("Contraseña").fill("Synthetic password for local integration");
   await page.getByRole("button", { name: "Entrar al panel" }).click();
+  await openPanel(page);
   await expect(page.getByText("Legacy password", { exact: true })).toBeVisible();
   assert.deepEqual(external, []);
   await result.close();

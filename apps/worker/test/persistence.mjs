@@ -13,19 +13,28 @@ const queries = [
 ];
 
 function readState(directory) {
-  const files = readdirSync(join(directory, "v3", "d1"), { recursive: true });
-  const file = files.find((name) => name.endsWith(".sqlite"));
-  assert.ok(file);
-  return new DatabaseSync(join(directory, "v3", "d1", file), { readOnly: true });
+  const storage = join(directory, "v3", "d1");
+  for (const file of readdirSync(storage, { recursive: true })) {
+    if (!file.endsWith(".sqlite")) continue;
+    const db = new DatabaseSync(join(storage, file), { readOnly: true });
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get())
+      return db;
+    db.close();
+  }
+  assert.fail(`No orders database found in ${storage}`);
 }
-const old = readState(process.argv[2]);
-const current = readState(process.argv[3]);
-const _snapshots = queries.map((sql) => {
-  const baseline = old.prepare(sql).all();
-  assert.ok(baseline.length);
-  assert.deepEqual(current.prepare(sql).all(), baseline);
-  return baseline;
-});
+const [baselineDirectory, currentDirectory] = process.argv.slice(2);
+assert.ok(
+  baselineDirectory && currentDirectory,
+  "Supply the baseline and reopened Worker state paths.",
+);
+const old = readState(baselineDirectory);
+const current = readState(currentDirectory);
+for (const query of queries) {
+  const baseline = old.prepare(query).all();
+  assert.ok(baseline.length, query);
+  assert.deepEqual(current.prepare(query).all(), baseline, query);
+}
 assert.equal(
   current
     .prepare("SELECT count(*) AS total FROM budget_otp_challenges WHERE consumed_op_id IS NOT NULL")
@@ -40,3 +49,8 @@ const newPhotos = current
   .prepare("SELECT filename FROM order_photos WHERE filename LIKE 'private/%'")
   .all();
 assert.ok(newPhotos.length >= 3);
+old.close();
+current.close();
+process.stdout.write(
+  "PASS persisted historical workshop, session, order, photos and budget after reopen.\n",
+);

@@ -61,7 +61,8 @@ const upload = (image) =>
 
 const large = testPng(6000, 4000);
 const pid = Number(process.argv[2]);
-const before = cpuTicks(pid);
+const measureCpu = Number.isSafeInteger(pid) && pid > 0;
+const before = measureCpu ? cpuTicks(pid) : 0;
 const started = performance.now();
 for (let i = 0; i < 3; i += 1) {
   const accepted = await upload(large);
@@ -69,14 +70,19 @@ for (let i = 0; i < 3; i += 1) {
   await accepted.body?.cancel();
 }
 const elapsed = performance.now() - started;
-const ticks = cpuTicks(pid) - before;
-process.stdout.write(
-  `Three 24 megapixel PNG uploads: workerd used ${ticks} CPU ticks at ${process.argv[3]} Hz, ${elapsed.toFixed(1)} ms elapsed.\n`,
-);
+if (measureCpu) {
+  const ticks = cpuTicks(pid) - before;
+  const frequency = process.argv[3];
+  process.stdout.write(
+    `Three 24 megapixel PNG uploads: workerd used ${ticks} CPU ticks${frequency ? ` at ${frequency} Hz` : ""}, ${elapsed.toFixed(1)} ms elapsed.\n`,
+  );
+}
 const overPixels = await upload(testPng(6001, 4000));
 assert.equal(overPixels.status, 400);
 await overPixels.body?.cancel();
-assert.equal((await upload(Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+const overBytes = await upload(Buffer.alloc(5 * 1024 * 1024 + 1));
+assert.equal(overBytes.status, 413);
+await overBytes.body?.cancel();
 const remaining = await Promise.all(Array.from({ length: 11 }, () => upload(png)));
 assert.equal(remaining.filter(({ status }) => status === 201).length, 9);
 assert.equal(remaining.filter(({ status }) => status === 409).length, 2);
