@@ -21,6 +21,21 @@ const emailSchema = z
   .toLowerCase()
   .pipe(z.email({ error: "Ingresa un correo electrónico válido." }));
 
+const customerEmailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .pipe(
+    z.email({
+      error: "Ingresa un correo electrónico válido.",
+    }),
+  );
+
+export const updateCustomerEmailSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  customerEmail: customerEmailSchema.nullable(),
+});
+
 const optionalNoteSchema = z.preprocess(
   emptyStringToUndefined,
   z
@@ -96,6 +111,7 @@ export const createOrderSchema = z.object({
     .refine((value) => normalizeMobilePhone(value) !== null, {
       error: "Ingresa un número de celular válido (ej. 300 000 0000 o +57 300 000 0000).",
     }),
+  customerEmail: z.preprocess(emptyStringToUndefined, customerEmailSchema.optional()),
   equipmentLabel: z
     .string({ error: "Indica el equipo o vehículo que ingresa." })
     .trim()
@@ -153,6 +169,25 @@ export const updateOrderStatusSchema = z.object({
     .optional(),
 });
 
+export const editBudgetSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  items: z
+    .array(budgetItemSchema)
+    .min(1)
+    .max(50)
+    .refine(
+      (items) =>
+        Number.isSafeInteger(
+          items.reduce((sum, item) => sum + item.quantity * item.unitPriceCop, 0),
+        ),
+      "El total del presupuesto supera el máximo permitido.",
+    ),
+});
+
+export const createBudgetRevisionSchema = editBudgetSchema.extend({
+  reason: z.string().trim().min(3).max(500),
+});
+
 export const budgetDecisionSchema = z.object({
   decision: z.enum(BUDGET_DECISIONS, {
     error: "Debes elegir aprobar o rechazar el presupuesto.",
@@ -161,12 +196,14 @@ export const budgetDecisionSchema = z.object({
 });
 
 export const budgetOtpRequestSchema = z.object({
+  revisionId: z.uuid({ version: "v4" }).optional(),
   decision: z.enum(BUDGET_DECISIONS, {
     error: "Debes elegir aprobar o rechazar el presupuesto.",
   }),
 });
 
 export const budgetOtpVerifySchema = z.object({
+  revisionId: z.uuid({ version: "v4" }).optional(),
   challengeId: z
     .string({ error: "Falta el identificador de la verificación." })
     .trim()
@@ -212,6 +249,19 @@ export const listOrdersQuerySchema = z.object({
       .default(10),
   ),
 });
+
+export const passwordForgotSchema = z.object({ email: emailSchema });
+
+export const passwordResetSchema = z
+  .object({
+    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "El enlace no es válido."),
+    newPassword: z.string().min(8, "Usa al menos 8 caracteres.").max(128),
+    confirmPassword: z.string(),
+  })
+  .refine(({ newPassword, confirmPassword }) => newPassword === confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Las contraseñas no coinciden.",
+  });
 
 export const emailLinkStartSchema = z.object({
   email: emailSchema,

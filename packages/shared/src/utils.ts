@@ -36,7 +36,7 @@ export function canonicalBudgetPayload(
   });
 }
 
-// Unifica los celulares colombianos en el formato +573XXXXXXXXX para enviarles SMS.
+// Unifica los celulares colombianos en el formato +573XXXXXXXXX.
 export function normalizeMobilePhone(raw: string): string | null {
   const trimmed = raw.trim();
   if (!/^[0-9+\-\s()]+$/.test(trimmed)) {

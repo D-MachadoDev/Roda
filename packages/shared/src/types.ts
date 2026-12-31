@@ -18,6 +18,7 @@ export interface WorkshopPublicDTO {
 export interface AuthProvidersDTO {
   google: boolean;
   emailLink: boolean;
+  passwordReset: boolean;
   demoLogin?: boolean;
 }
 
@@ -37,6 +38,7 @@ export interface OrderPhotoDTO {
 }
 
 export interface OrderStatusEventDTO {
+  publicLabel?: string;
   id: string;
   status: OrderStatus;
   note: string | null;
@@ -57,14 +59,13 @@ export interface BudgetApprovalDTO {
   customerNote: string | null;
   decidedAt: string;
   verified?: boolean;
-  verificationMethod?: "sms_otp" | null;
+  verificationMethod?: "email_otp" | "legacy_verified" | null;
   budgetHash?: string | null;
 }
 
 export interface BudgetOtpChallengeResponse {
   challengeId: string;
   decision: BudgetDecision;
-  maskedPhone: string;
   expiresAt: string;
   resendAvailableAt: string;
   attemptsRemaining: number;
@@ -85,7 +86,19 @@ export interface OrderSummary {
   updatedAt: string;
 }
 
+export interface PendingBudgetRevision {
+  id: string;
+  baseTotalCop: number;
+  proposedTotalCop: number;
+  deltaCop: number;
+  reason: string;
+  items: BudgetItemDTO[];
+  createdAt: string;
+}
+
 export interface OrderDetail extends OrderSummary {
+  customerEmail: string | null;
+  pendingRevision?: PendingBudgetRevision;
   problemDescription: string;
   budgetItems: BudgetItemDTO[];
   photos: OrderPhotoDTO[];
@@ -98,10 +111,11 @@ export interface OrderDetail extends OrderSummary {
 
 /**
  * Vista pública del enlace compartido por WhatsApp.
- * Omite el teléfono completo del cliente y el correo del taller para no exponer
+ * Omite el teléfono y correo del cliente y el correo del taller para no exponer
  * datos personales en una página abierta sin sesión.
  */
 export interface PublicOrderView {
+  pendingRevision?: PendingBudgetRevision;
   id: string;
   workshopName: string;
   publicToken: string;
@@ -115,8 +129,7 @@ export interface PublicOrderView {
   budgetHash?: string | null;
   budgetVerificationState?: BudgetVerificationState;
   isFreeBudget?: boolean;
-  maskedPhone?: string | null;
-  smsVerificationAvailable?: boolean;
+  emailVerificationAvailable?: boolean;
   photos: OrderPhotoDTO[];
   statusHistory: OrderStatusEventDTO[];
   approval: BudgetApprovalDTO | null;

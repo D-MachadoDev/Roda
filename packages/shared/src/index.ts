@@ -1,7 +1,3 @@
-// API común de @roda/shared para que futuros consumidores de formulario y
-// servidor usen las mismas reglas y mensajes de validación. El commit base no
-// incluye esos consumidores. La lista explícita evita exponer por accidente
-// funciones internas que otros paquetes no deberían usar.
 export {
   type BudgetDecisionInput,
   type BudgetItemInput,
@@ -13,8 +9,10 @@ export {
   budgetOtpVerifySchema,
   type CreateOrderInput,
   type CreateOrderParsed,
+  createBudgetRevisionSchema,
   createOrderSchema,
   type EmailLinkStartInput,
+  editBudgetSchema,
   emailLinkStartSchema,
   type ListOrdersQueryInput,
   type ListOrdersQueryParsed,
@@ -23,11 +21,14 @@ export {
   loginSchema,
   orderAttemptKeySchema,
   orderStatusSchema,
+  passwordForgotSchema,
+  passwordResetSchema,
   type RegisterInput,
   registerSchema,
   type UpdateOrderStatusInput,
   type UpdateProfileInput,
   type UpdateProfileParsed,
+  updateCustomerEmailSchema,
   updateOrderStatusSchema,
   updateProfileSchema,
 } from "./schemas.js";
@@ -57,6 +58,7 @@ export type {
   OrderStatusEventDTO,
   OrderSummary,
   PaginatedOrdersResponse,
+  PendingBudgetRevision,
   PublicOrderView,
   WorkshopAuthProvider,
   WorkshopPublicDTO,

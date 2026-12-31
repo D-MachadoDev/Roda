@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createOrderSchema } from "./schemas.js";
+import { createOrderSchema, updateCustomerEmailSchema } from "./schemas.js";
 import {
   calculateBudgetTotalCop,
   canonicalBudgetPayload,
@@ -61,6 +61,7 @@ describe("createOrderSchema", () => {
 
     expect(parsed.data.customerName).toBe("Camila Ejemplo");
     expect(parsed.data.plateOrSerial).toBeUndefined();
+    expect(parsed.data.customerEmail).toBeUndefined();
     expect(calculateBudgetTotalCop(parsed.data.budgetItems)).toBe(0);
     expect(canonicalBudgetPayload(parsed.data.budgetItems)).toBe(
       JSON.stringify({
@@ -74,5 +75,30 @@ describe("createOrderSchema", () => {
     expect(normalizeMobilePhone("6012345678")).toBeNull();
     expect(normalizeMobilePhone("300 000 0000")).toBe("+573000000000");
     expect(normalizeMobilePhone("+57 300 000 0000")).toBe("+573000000000");
+  });
+});
+
+describe("updateCustomerEmailSchema", () => {
+  it("trims a valid address and accepts an explicit removal", () => {
+    const expectedVersion = 2;
+    expect(
+      updateCustomerEmailSchema.parse({
+        expectedVersion,
+        customerEmail: " customer@example.test ",
+      }),
+    ).toEqual({ expectedVersion, customerEmail: "customer@example.test" });
+    expect(
+      updateCustomerEmailSchema.safeParse({ expectedVersion, customerEmail: null }).success,
+    ).toBe(true);
+  });
+
+  it("requires a positive version and a valid address or null", () => {
+    expect(
+      updateCustomerEmailSchema.safeParse({ expectedVersion: 1, customerEmail: "invalid" }).success,
+    ).toBe(false);
+    expect(
+      updateCustomerEmailSchema.safeParse({ expectedVersion: 0, customerEmail: null }).success,
+    ).toBe(false);
+    expect(updateCustomerEmailSchema.safeParse({ expectedVersion: 1 }).success).toBe(false);
   });
 });
