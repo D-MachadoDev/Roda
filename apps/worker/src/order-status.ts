@@ -1,4 +1,9 @@
-import { formatValidationErrors, isBudgetGatedStatus, updateOrderStatusSchema } from "@roda/shared";
+import {
+  formatValidationErrors,
+  isBudgetGatedStatus,
+  isBudgetRevisionGatedStatus,
+  updateOrderStatusSchema,
+} from "@roda/shared";
 import { computeBudgetHash, computeBudgetVerificationState } from "./budget-policy.js";
 import { findPendingRevision } from "./budget-revision-data.js";
 import { generateEntityId } from "./crypto.js";
@@ -72,7 +77,7 @@ export async function handleUpdateOrderStatus(
     );
   }
 
-  const gatePendingRevision = status === "ready" || status === "delivered";
+  const gatePendingRevision = isBudgetRevisionGatedStatus(status);
   if (gatePendingRevision && (await findPendingRevision(env.DB, order.id))) {
     return jsonResponse(
       {

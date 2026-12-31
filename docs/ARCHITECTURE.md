@@ -1,29 +1,26 @@
 # Arquitectura de Roda
 
-## El recorrido de los datos
+## Unas reglas, dos entornos
 
-Uso un Cloudflare Worker como único servidor. Recibe las llamadas HTTP y sirve los archivos compilados de React. Uso D1 para talleres, sesiones, órdenes e historial, y R2 para imágenes. Defino esquemas Zod y tipos de ambos lados en [el paquete compartido](../packages/shared/src/index.ts).
+React consume la misma API y los [esquemas compartidos](../packages/shared/src/index.ts). El [manejador de rutas](../apps/worker/src/index.ts) conserva las reglas de autorización, presupuesto y seguimiento. El [adaptador Node](../apps/node/src/host.ts) transforma HTTP en Request/Response y sirve el frontend. Reutilizar esas reglas evita mantener dos API divergentes; implica conservar interfaces compatibles con el almacenamiento del Worker.
 
-| Componente                            | Responsabilidad                                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Interfaz](../apps/web/src/main.tsx)  | Acceso, listado, alta y detalle privado; el seguimiento público tiene su propia vista.                    |
-| [Worker](../apps/worker/src/index.ts) | Valida métodos y rutas, autentica, aplica reglas del taller y atiende el enlace público.                  |
-| [Migraciones](../migrations)          | Definen el esquema D1. Los recursos de ejemplo de [Wrangler](../wrangler.jsonc) son para pruebas locales. |
+| Entorno    | Registros                   | Fotos               | Entrada                                                    |
+| ---------- | --------------------------- | ------------------- | ---------------------------------------------------------- |
+| Node local | SQLite, `data/node/roda.db` | `data/node/photos/` | `pnpm start:node`                                          |
+| Worker     | D1                          | R2                  | `pnpm dev` en local; configuración Worker para publicación |
 
-## Sesiones y recuperación
+[SQLite](../apps/node/src/sqlite.ts) aplica migraciones 0001–0008 y lotes en transacciones. [Fotos locales](../apps/node/src/files.ts) conserva bytes y metadatos mediante renombrado atómico. La autorización ocurre antes de servirlas. El [contrato de almacenamiento](../apps/node/test/server.test.mjs) prueba aislamiento, fallo SQL con reversión, idempotencia, conflicto, reinicio con orden/sesión/fotos y eliminación de foto. Conservar el directorio elegido por RODA_NODE_DATA es necesario para recuperar esos datos tras reiniciar.
 
-Guardo contraseñas con PBKDF2 y cada token de sesión con su hash. Mantengo el nombre de cookie `ordentaller_session` para conservar la compatibilidad con sesiones existentes. En órdenes privadas, obtengo el taller de la sesión y uso su identificador en la consulta.
+## Presupuesto y estado
 
-En [la recuperación](../apps/worker/src/password-reset.ts) devuelvo el mismo mensaje para correos conocidos y desconocidos. Solo emito enlaces para cuentas con contraseña. Guardo el hash del token y, en una sola transacción D1, actualizo la contraseña, consumo los enlaces del taller y cierro sus sesiones.
+La aprobación se liga al contenido vigente del presupuesto, incluso cuando totaliza cero. Editarlo invalida los códigos anteriores. Un incremento pendiente conserva el importe anterior hasta decidirse y bloquea marcar lista o entregar. El servidor mantiene esas guardas aunque el navegador muestre datos antiguos.
 
-## Presupuestos y confirmación
+Al guardar una etapa, el historial agrega una entrada provisional; la insignia mantiene el estado confirmado. El fallo local previo a escribir retira la entrada provisional y conserva la nota; el reintento confirmado deja un solo efecto. Una respuesta perdida puede ocultar una escritura aplicada: se resuelve con la misma clave de operación, no creando otro intento.
 
-Uso la versión de la orden para detectar dos escrituras concurrentes. Cuando edito antes de la aprobación, reemplazo los conceptos y dejo sin efecto los códigos anteriores en el mismo lote D1. Mantengo los incrementos en [una tabla separada](../migrations/0008_password_reset_and_budget_revisions.sql). Una orden con una propuesta pendiente no puede pasar a lista o entregada.
+## Privacidad y correo
 
-Envío los códigos de aprobación por Resend al correo registrado por el taller. El seguimiento público nunca devuelve ese correo. Si cambia, invalido los códigos pendientes en la misma transacción que guarda el nuevo correo. Vinculo cada código al presupuesto al que responde. En una propuesta, el hash incluye su identificador, conceptos y total. Uso una operación única de consumo dentro de la transacción para ligar los cambios a una sola confirmación. Si aprueba una propuesta, reemplazo los conceptos y registro el nuevo importe. Si rechaza, conservo el presupuesto aprobado y registro el resultado. [Flujo de aprobación por correo](../apps/worker/src/public-budget.ts) · [Cambios del taller](../apps/worker/src/order-budget.ts)
+La sesión determina el taller de las operaciones privadas. El enlace público no requiere cuenta y muestra solo fotos compartidas, sin contactos del cliente ni notas privadas. Quien tenga el enlace puede consultar la orden.
 
-## Datos compartidos y pruebas
+El inicio Node normal mantiene proveedores desactivados. La entrada separada de pruebas usa transporte simulado para recuperación, aprobación e incrementos. La demo interactiva `pnpm start:node:demo` permite aprobar con código de terminal para destinatarios `.test`, sin proveedor real; ninguna prueba local acredita envío real. Node 26.15.0 fue probado; Node 24 es objetivo de compilación con ejecución pendiente.
 
-El enlace público muestra el avance y las fotos que el taller marcó como visibles. Oculto el teléfono y el correo del cliente, además de las notas privadas del historial. Compruebo el alcance de cada foto antes de servirla desde R2. Al eliminarla, borro primero su registro en D1 con el taller de la sesión y el identificador de la orden. Después elimino el objeto de R2. Si falla ese último paso, registro una advertencia y la imagen deja de estar disponible desde la aplicación.
-
-Uso el mismo Worker en desarrollo y en pruebas de navegador. Las pruebas de proveedores cargan D1, R2 y respuestas sintéticas de Google y Resend. El resultado local no acredita el envío en vivo, las credenciales o el dominio.
+[Comandos y límites](../README.md) · [Manual](../MANUAL.md) · [Estados por vista](../apps/node/test/browser/states.spec.ts)

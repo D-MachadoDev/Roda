@@ -8,8 +8,15 @@
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
+    "start:node": "pnpm build && pnpm build:node && node apps/node/dist/server.js",
+    "start:node:demo": "pnpm build && pnpm build:node:demo && node apps/node/dist/demo.js",
+    "build:node": "tsc -p apps/node/tsconfig.json && pnpm --filter @roda/web exec vite build --config ../node/vite.config.ts --ssr ../node/src/server.ts --outDir ../node/dist --emptyOutDir",
+    "build:node:demo": "tsc -p apps/node/tsconfig.json && pnpm --filter @roda/web exec vite build --config ../node/vite.config.ts --ssr ../node/src/demo.ts --outDir ../node/dist --emptyOutDir",
+    "build:node:providers": "pnpm --filter @roda/web exec vite build --config ../node/vite.config.ts --ssr ../node/test/provider.ts --outDir ../node/dist/provider --emptyOutDir",
+    "test:node": "pnpm build && pnpm build:node && node --test apps/node/test/*.test.mjs",
+    "test:e2e:node": "pnpm build && pnpm build:node && pnpm build:node:providers && playwright test --config playwright.node.config.ts && RODA_NODE_PROVIDER_TESTS=true playwright test --config playwright.node.config.ts",
     "dev": "node scripts/local-worker.mjs --persist",
-    "typecheck": "pnpm -r typecheck && tsc -p apps/worker/tsconfig.json",
+    "typecheck": "pnpm -r typecheck && tsc -p apps/worker/tsconfig.json && tsc -p apps/node/tsconfig.json",
     "test": "pnpm --filter @roda/shared test && vitest run apps/worker/src",
     "test:worker": "bash scripts/test-worker.sh",
     "test:e2e": "playwright test && RODA_PROVIDER_E2E=true playwright test",

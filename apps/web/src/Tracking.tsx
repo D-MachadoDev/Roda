@@ -7,6 +7,7 @@ import {
 } from "@roda/shared";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "./components/BrandMark";
+import { Credit } from "./components/Credit";
 import { PlateTag } from "./components/PlateTag";
 import { StageProgressBar } from "./components/StageProgressBar";
 import { StatusBadge, StatusGlyph } from "./components/StatusBadge";
@@ -249,7 +250,11 @@ export function Tracking({ token }: { token: string }) {
       </a>
       <header className="ot-header">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <a
+            href="#seguimiento-principal"
+            aria-label={`Roda, inicio del seguimiento · ${order?.workshopName ?? "Roda"} · Seguimiento de reparación`}
+            className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm"
+          >
             <BrandMark size={32} />
             <div className="min-w-0">
               <p className="truncate text-[15px] font-extrabold leading-tight text-[var(--ot-on-header)]">
@@ -257,7 +262,7 @@ export function Tracking({ token }: { token: string }) {
               </p>
               <p className="text-[12px] text-[var(--ot-header-muted)]">Seguimiento de reparación</p>
             </div>
-          </div>
+          </a>
           <div className="flex flex-wrap items-center gap-2.5">
             <ThemeToggle variant="header" />
             {order && (
@@ -407,6 +412,9 @@ export function Tracking({ token }: { token: string }) {
           </section>
         )}
       </main>
+      <footer className="mx-auto w-full max-w-5xl px-4 py-3 text-right sm:px-6">
+        <Credit />
+      </footer>
     </div>
   );
 }

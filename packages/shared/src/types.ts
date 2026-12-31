@@ -82,6 +82,8 @@ export interface OrderSummary {
   version?: number;
   budgetTotalCop: number;
   budgetDecision: BudgetDecision | null;
+  budgetVerificationState: BudgetVerificationState;
+  hasPendingBudgetRevision: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -105,7 +107,6 @@ export interface OrderDetail extends OrderSummary {
   statusHistory: OrderStatusEventDTO[];
   approval: BudgetApprovalDTO | null;
   budgetHash?: string | null;
-  budgetVerificationState?: BudgetVerificationState;
   isFreeBudget?: boolean;
 }
 

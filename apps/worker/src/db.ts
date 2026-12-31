@@ -232,7 +232,12 @@ function mapApproval(
   };
 }
 
-export function buildOrderSummary(order: OrderDbRow, budgetTotalCop: number): OrderSummary {
+function buildOrderSummary(
+  order: OrderDbRow,
+  items: ReadonlyArray<{ description: string; quantity: number; unitPriceCop: number }>,
+  budgetHash: string | null,
+  hasPendingBudgetRevision: boolean,
+): OrderSummary {
   return {
     id: order.id,
     publicToken: order.public_token,
@@ -242,8 +247,16 @@ export function buildOrderSummary(order: OrderDbRow, budgetTotalCop: number): Or
     plateOrSerial: order.plate_or_serial,
     status: toOrderStatus(order.status),
     version: order.version ?? 1,
-    budgetTotalCop,
+    budgetTotalCop: calculateBudgetTotalCop(items),
     budgetDecision: toBudgetDecision(order.budget_decision),
+    budgetVerificationState: computeBudgetVerificationState({
+      itemCount: items.length,
+      budgetHash,
+      budgetDecision: order.budget_decision,
+      budgetApprovalMethod: order.budget_approval_method,
+      budgetApprovalHash: order.budget_approval_hash,
+    }),
+    hasPendingBudgetRevision,
     createdAt: order.created_at,
     updatedAt: order.updated_at,
   };
@@ -333,39 +346,46 @@ export async function findPublicOrder(
     .first<PublicOrderJoinRow>();
 }
 
-export async function loadTotalsByOrderId(
+export async function buildOrderSummaries(
   db: D1Database,
-  orderIds: string[],
-): Promise<Map<string, number>> {
-  const totals = new Map<string, number>();
-  if (orderIds.length === 0) {
-    return totals;
-  }
-
-  const placeholders = orderIds.map(() => "?").join(", ");
+  orders: (OrderDbRow & { has_pending_budget_revision: number })[],
+): Promise<OrderSummary[]> {
+  if (!orders.length) return [];
+  const placeholders = orders.map(() => "?").join(", ");
   const result = await db
     .prepare(
-      `SELECT order_id, quantity, unit_price_cop
-      FROM budget_items
-      WHERE order_id IN (${placeholders})`,
+      `SELECT order_id, description, quantity, unit_price_cop
+       FROM budget_items WHERE order_id IN (${placeholders})
+       ORDER BY order_id, position ASC`,
     )
-    .bind(...orderIds)
-    .all<{ order_id: string; quantity: number; unit_price_cop: number }>();
+    .bind(...orders.map((order) => order.id))
+    .all<Pick<BudgetItemDbRow, "order_id" | "description" | "quantity" | "unit_price_cop">>();
 
-  const grouped = new Map<string, Array<{ quantity: number; unitPriceCop: number }>>();
+  const grouped = new Map<
+    string,
+    { description: string; quantity: number; unitPriceCop: number }[]
+  >();
   for (const row of result.results) {
-    const existing = grouped.get(row.order_id) ?? [];
-    existing.push({
+    const items = grouped.get(row.order_id) ?? [];
+    items.push({
+      description: row.description,
       quantity: row.quantity,
       unitPriceCop: row.unit_price_cop,
     });
-    grouped.set(row.order_id, existing);
+    grouped.set(row.order_id, items);
   }
 
-  for (const [orderId, items] of grouped) {
-    totals.set(orderId, calculateBudgetTotalCop(items));
-  }
-  return totals;
+  return Promise.all(
+    orders.map(async (order) => {
+      const items = grouped.get(order.id) ?? [];
+      return buildOrderSummary(
+        order,
+        items,
+        await computeBudgetHash(items),
+        Boolean(order.has_pending_budget_revision),
+      );
+    }),
+  );
 }
 
 async function loadOrderRelations(db: D1Database, orderId: string, token?: string) {
@@ -403,16 +423,8 @@ async function loadOrderRelations(db: D1Database, orderId: string, token?: strin
 export async function buildOrderDetail(db: D1Database, order: OrderDbRow): Promise<OrderDetail> {
   const { items, photos, statusHistory, budgetTotalCop, budgetHash, pendingRevision } =
     await loadOrderRelations(db, order.id);
-  const budgetVerificationState = computeBudgetVerificationState({
-    itemCount: items.length,
-    budgetHash,
-    budgetDecision: order.budget_decision,
-    budgetApprovalMethod: order.budget_approval_method,
-    budgetApprovalHash: order.budget_approval_hash,
-  });
-
   return {
-    ...buildOrderSummary(order, budgetTotalCop),
+    ...buildOrderSummary(order, items, budgetHash, Boolean(pendingRevision)),
     customerEmail: order.customer_email,
     problemDescription: order.problem_description,
     budgetItems: items,
@@ -421,7 +433,6 @@ export async function buildOrderDetail(db: D1Database, order: OrderDbRow): Promi
     statusHistory,
     approval: mapApproval(order, budgetHash),
     budgetHash,
-    budgetVerificationState,
     isFreeBudget: items.length > 0 && budgetTotalCop === 0,
   };
 }

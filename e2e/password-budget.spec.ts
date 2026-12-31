@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import type { OrderDetail, PublicOrderView } from "@roda/shared";
+import type { OrderDetail, PaginatedOrdersResponse, PublicOrderView } from "@roda/shared";
 
 type ProviderEvents = {
   mail: { to: string[]; text: string }[];
@@ -69,7 +69,12 @@ async function register(page: Page) {
   return email;
 }
 
-async function createOrder(page: Page, equipmentLabel: string, plateOrSerial: string) {
+async function createOrder(
+  page: Page,
+  equipmentLabel: string,
+  plateOrSerial: string,
+  unitPriceCop = 32000,
+) {
   const response = await page.request.post("/api/orders", {
     data: {
       customerName: "Cliente de prueba",
@@ -77,7 +82,7 @@ async function createOrder(page: Page, equipmentLabel: string, plateOrSerial: st
       equipmentLabel,
       plateOrSerial,
       problemDescription: "Ruido al revisar el sistema de frenos",
-      budgetItems: [{ description: "Revisión de frenos", quantity: 1, unitPriceCop: 32000 }],
+      budgetItems: [{ description: "Revisión de frenos", quantity: 1, unitPriceCop }],
     },
   });
   expect(response.status()).toBe(201);
@@ -278,6 +283,37 @@ test("switches views, previews a plate, edits a budget and confirms increases fr
     await expect(card.getByRole("button", { name: "Reemplazar incremento" })).toBeVisible();
     await expect(card.getByRole("button", { name: "Cancelar incremento" })).toBeVisible();
     await expect(page.getByText("Incremento enviado para aprobación.")).toHaveCount(0);
+    const stage = page.getByLabel("Etapa de la orden");
+    await expect(stage.locator('option[value="in_repair"]')).toBeEnabled();
+    await expect(stage.locator('option[value="ready"]')).toBeDisabled();
+    await expect(stage.locator('option[value="delivered"]')).toBeDisabled();
+    await expect(page.getByText(/El cliente debe responder al incremento/)).toBeVisible();
+    const latest = (await (
+      await page.request.get(`/api/orders/${original.id}`)
+    ).json()) as OrderDetail;
+    const gated = await page.request.patch(`/api/orders/${original.id}/status`, {
+      data: {
+        status: "ready",
+        expectedVersion: latest.version,
+        clientRequestId: crypto.randomUUID(),
+      },
+    });
+    expect(gated.status()).toBe(409);
+    expect((await gated.json()).code).toBe("BUDGET_REVISION_PENDING");
+    await page.goto("/?q=SIM-12A");
+    const blockedOrder = page.getByRole("listitem").filter({ hasText: original.id });
+    await expect(
+      blockedOrder.getByRole("button", { name: "Pasar a Listo para entregar" }),
+    ).toBeDisabled();
+    await expect(
+      blockedOrder.getByRole("link", { name: "Compartir presupuesto por WhatsApp" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Tabla", exact: true }).click();
+    const blockedRow = page.getByRole("row").filter({ hasText: original.id });
+    await expect(
+      blockedRow.getByRole("button", { name: "Pasar a Listo para entregar" }),
+    ).toBeDisabled();
+    await blockedRow.getByRole("button", { name: /Ver detalle/ }).click();
     await capture(page, "detalle-incremento");
     await card.getByRole("button", { name: "Reemplazar incremento" }).press("Enter");
     await expect(card.getByLabel("Motivo del incremento")).toHaveValue(
@@ -317,7 +353,62 @@ test("switches views, previews a plate, edits a budget and confirms increases fr
     await capture(customer, "seguimiento-aprobado");
     await page.reload();
     await expect(page.getByLabel("Total del presupuesto")).toContainText(/53[.,]000/);
+    await expect(stage.locator('option[value="ready"]')).toBeEnabled();
+    await expect(stage.locator('option[value="delivered"]')).toBeEnabled();
   } finally {
     await publicContext.close();
   }
+});
+
+test("a verified zero budget unlocks repair in the list after refresh", async ({
+  page,
+  browser,
+}) => {
+  await register(page);
+  const order = await createOrder(page, "Moto sin costo", "CERO-00", 0);
+  await page.goto(`/ordenes/${order.id}`);
+  await page.getByLabel("Correo del cliente", { exact: true }).fill("cliente@example.test");
+  await page.getByRole("button", { name: "Guardar correo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Correo actualizado" })).toBeVisible();
+  await page.getByLabel("Etapa de la orden").selectOption("awaiting_approval");
+  await page.getByRole("button", { name: "Guardar cambio" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Cambios guardados" })).toBeVisible();
+  await page.goto("/?q=CERO-00");
+  const repair = page.getByRole("button", { name: "Pasar a En reparación" });
+  await expect(repair).toBeDisabled();
+
+  const publicContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    const customer = await publicContext.newPage();
+    await customer.goto(`/seguimiento/${order.publicToken}`);
+    await confirm(customer, "Aprobar con código al correo", "Confirmar aprobación");
+  } finally {
+    await publicContext.close();
+  }
+
+  await page.reload();
+  const list = (await (
+    await page.request.get("/api/orders?q=CERO-00")
+  ).json()) as PaginatedOrdersResponse;
+  expect(list.items[0]).toMatchObject({
+    id: order.id,
+    budgetVerificationState: "approved_verified",
+    budgetTotalCop: 0,
+    hasPendingBudgetRevision: false,
+  });
+  await expect(repair).toBeEnabled();
+  await repair.press("Enter");
+  await expect(page.locator(".ot-progress-label[data-state=active]")).toHaveText("Reparación");
+  await page.getByRole("button", { name: "Tabla", exact: true }).click();
+  await page.getByRole("button", { name: "Pasar a Listo para entregar" }).click();
+  await page.getByRole("button", { name: "Marcar como entregada" }).click();
+  await expect(page.locator(".ot-status")).toHaveText("Entregado");
+  const confirmed = (await (
+    await page.request.get(`/api/orders/${order.id}`)
+  ).json()) as OrderDetail;
+  expect(confirmed.statusHistory.slice(-3).map((event) => event.status)).toEqual([
+    "in_repair",
+    "ready",
+    "delivered",
+  ]);
 });

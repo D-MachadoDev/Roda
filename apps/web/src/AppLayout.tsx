@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "./components/BrandMark";
+import { Credit } from "./components/Credit";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { PwaNotice } from "./PwaNotice";
 
@@ -46,9 +47,14 @@ export function AppLayout({
           </div>
           {children}
         </main>
+        <footer className="pt-4 text-center">
+          <Credit />
+        </footer>
       </div>
     );
   }
+  const logoClass =
+    "inline-flex min-h-11 w-fit items-center gap-2.5 rounded-sm text-[17px] font-extrabold tracking-tight";
   return (
     <div className="flex min-h-svh flex-col bg-ot-ground text-ot-ink">
       <a href="#contenido-principal" className="skip-link">
@@ -57,15 +63,28 @@ export function AppLayout({
       <header className="ot-header">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-2 sm:gap-x-4 sm:px-6">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
-            <button
-              type="button"
-              disabled={!onList || page === "list"}
-              onClick={onList}
-              className="inline-flex min-h-11 w-fit items-center gap-2.5 rounded-sm text-[17px] font-extrabold tracking-tight"
-            >
-              <BrandMark size={34} />
-              <span>Roda</span>
-            </button>
+            {onList ? (
+              <a
+                href={`/${window.location.search}`}
+                aria-label="Roda, inicio del taller"
+                aria-current={page === "list" ? "page" : undefined}
+                onClick={(event) => {
+                  if (page !== "intake" && page !== "saved") return;
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onList();
+                }}
+                className={logoClass}
+              >
+                <BrandMark size={34} />
+                <span>Roda</span>
+              </a>
+            ) : (
+              <span className={logoClass}>
+                <BrandMark size={34} />
+                <span>Roda</span>
+              </span>
+            )}
             <nav
               aria-label="Principal"
               className="flex min-w-0 flex-wrap items-center gap-x-1 sm:gap-x-1.5"
@@ -118,6 +137,7 @@ export function AppLayout({
             Roda · Registro de órdenes y seguimiento para talleres
           </p>
           <p>Enlace público sin cuenta ni datos de contacto expuestos.</p>
+          <Credit />
         </div>
       </footer>
     </div>

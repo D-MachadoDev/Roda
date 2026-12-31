@@ -1,12 +1,10 @@
 import { type Env, isDemoLoginEnabled } from "../../apps/worker/src/env.js";
 import { errorResponse } from "../../apps/worker/src/http.js";
 import { createWorker } from "../../apps/worker/src/index.js";
+import { readLocalBudgetEmail } from "./local-budget-email.js";
 
 const DEMO_WORKSHOP_ID = "roda-demo-workshop";
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
-const ORDER_CODE_PATTERN = /\b(OT-[A-F0-9]{8})\b/;
-const OTP_CODE_PATTERN = /\bes (\d{6})\./;
 const MAX_CAPTURED = 100;
 
 interface CapturedCode {
@@ -17,18 +15,10 @@ interface CapturedCode {
 
 const captured: CapturedCode[] = [];
 const localDoubleFetch: typeof fetch = async (input, init) => {
-  const url = new URL(
-    typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
-  );
-  if (url.href !== RESEND_ENDPOINT || init?.method !== "POST") {
-    throw new Error("Unexpected outbound destination in local preview.");
-  }
-
-  const { text } = JSON.parse(String(init.body)) as { text?: string };
-  const orderId = ORDER_CODE_PATTERN.exec(text ?? "")?.[1];
-  const code = OTP_CODE_PATTERN.exec(text ?? "")?.[1];
-  if (orderId && code) {
+  const message = readLocalBudgetEmail(input, init);
+  if (message) {
     if (captured.length >= MAX_CAPTURED) captured.shift();
+    const { orderId, code } = message;
     captured.push({ orderId, code, createdAt: new Date().toISOString() });
   }
   return Response.json({ id: "local-email" });

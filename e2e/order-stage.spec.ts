@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import type { OrderDetail, UpdateOrderStatusInput } from "@roda/shared";
 
@@ -42,7 +44,18 @@ function stageNote(page: Page) {
   return page.getByLabel("Nota para el historial");
 }
 
-test("stages optimistically, rolls back after the local 500, and saves once on retry", async ({
+async function captureStage(page: Page, name: string) {
+  const output = process.env.RODA_NODE_PROOF;
+  if (!output) return;
+  mkdirSync(output, { recursive: true });
+  await page.screenshot({
+    path: join(output, `${name}.png`),
+    animations: "disabled",
+    fullPage: true,
+  });
+}
+
+test("previews a pending history entry, withdraws it on 500 and saves once on retry", async ({
   page,
 }) => {
   test.skip(
@@ -93,11 +106,15 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
     expect(input.clientRequestId).toMatch(
       /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
     );
-    await expect(stageLabel(page)).toHaveText("En diagnóstico");
-    await expect(page.getByText("Por confirmar", { exact: true })).toBeVisible();
+    await expect(stageLabel(page)).toHaveText("Recibido");
+    await expect(page.getByText("Por confirmar: En diagnóstico", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Guardando…" })).toBeDisabled();
-    await expect(history(page)).toHaveCount(1);
+    await expect(history(page).filter({ hasText: "Revisar el adaptador." })).toContainText(
+      "Pendiente de confirmar",
+    );
+    await expect(history(page)).toHaveCount(2);
     expect(calls).toBe(1);
+    await captureStage(page, "historial-pendiente");
   } finally {
     release.resolve();
   }
@@ -106,21 +123,44 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
   await expect(stageLabel(page)).toHaveText("Recibido");
   await expect(page.getByLabel("Etapa de la orden")).toHaveValue("received");
   await expect(stageNote(page)).toHaveValue("Revisar el adaptador.");
+  await expect(history(page).filter({ hasText: "Revisar el adaptador." })).toHaveCount(0);
   const before = await readOrder(page, order.id);
   expect(before.status).toBe(order.status);
   expect(before.version).toBe(order.version);
   expect(before.statusHistory).toEqual(order.statusHistory);
+  await captureStage(page, "historial-restaurado");
 
   await page.unroute(endpoint);
+  const confirm = Promise.withResolvers<void>();
+  await page.route(endpoint, async (route) => {
+    const response = await route.fetch();
+    try {
+      expect(response.status()).toBe(200);
+      await confirm.promise;
+      await route.fulfill({ response });
+    } finally {
+      await response.dispose();
+    }
+  });
   await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
+  const entry = history(page).filter({ hasText: "Revisar el adaptador." });
+  try {
+    await expect(entry).toContainText("Pendiente de confirmar");
+    await expect(entry).toHaveCount(1);
+    await expect(stageLabel(page)).toHaveText("Recibido");
+  } finally {
+    confirm.resolve();
+  }
   await expect(page.getByRole("status")).toContainText("Cambios guardados");
-  await expect(history(page).filter({ hasText: "Revisar el adaptador." })).toHaveCount(1);
+  await expect(entry).toHaveCount(1);
+  await expect(entry).not.toContainText("Pendiente de confirmar");
   await expect(stageNote(page)).toHaveValue("");
   const after = await readOrder(page, order.id);
   expect(after.status).toBe("diagnosing");
   expect(after.version).toBe(2);
   expect(after.statusHistory).toHaveLength(2);
+  await captureStage(page, "historial-confirmado");
 });
 
 test("uses the server version on conflict and obeys the approval gate on a zero budget", async ({
@@ -148,6 +188,7 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
   await stageNote(page).fill("Nota de esta pestaña.");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(page.getByRole("alert")).toContainText("La orden cambió en otra sesión");
+  await expect(page.getByRole("alert")).toBeFocused();
   await expect(stageLabel(page)).toHaveText("Esperando aprobación");
   await expect(history(page).filter({ hasText: "Cambio de otra pestaña." })).toHaveCount(1);
   await expect(stageNote(page)).toHaveValue("Nota de esta pestaña.");
@@ -169,6 +210,7 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
   expect(rejected.status()).toBe(409);
   expect((await rejected.json()).code).toBe("BUDGET_APPROVAL_REQUIRED");
   await expect(page.getByRole("alert")).toContainText("requiere aprobación");
+  await expect(page.getByRole("alert")).toBeFocused();
   await expect(
     page.getByLabel("Etapa de la orden").getByRole("option", { name: "En reparación" }),
   ).toBeDisabled();

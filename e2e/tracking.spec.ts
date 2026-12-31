@@ -237,7 +237,7 @@ for (const width of [375, 1440]) {
       const bars = await page
         .locator(".ot-progress-seg")
         .evaluateAll((steps) => steps.map((step) => step.getBoundingClientRect().width));
-      expect(bars).toHaveLength(4);
+      expect(bars).toHaveLength(6);
       expect(Math.min(...bars)).toBeGreaterThan(24);
       expect(Math.max(...bars) - Math.min(...bars)).toBeLessThan(1);
       expect(

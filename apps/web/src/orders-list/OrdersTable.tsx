@@ -19,8 +19,9 @@ const columns = [
 ];
 
 function OrderRow(props: OrderActionProps) {
-  const { order, onOpen } = props;
+  const { onOpen } = props;
   const action = useOrderAction(props);
+  const { order } = action;
   const open = () => onOpen(order.id);
   return (
     <tr>
@@ -46,6 +47,7 @@ function OrderRow(props: OrderActionProps) {
           type="button"
           className="inline-flex min-h-11 items-center text-ot-link underline"
           onClick={open}
+          data-order-id={order.id}
         >
           Ver detalle<span className="sr-only"> · {order.equipmentLabel}</span>
         </button>

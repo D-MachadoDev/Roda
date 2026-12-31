@@ -7,13 +7,7 @@ import {
   updateCustomerEmailSchema,
 } from "@roda/shared";
 import { generateEntityId, generateOrderId, generatePublicToken } from "./crypto.js";
-import {
-  buildOrderDetail,
-  buildOrderSummary,
-  findOwnedOrder,
-  loadTotalsByOrderId,
-  type OrderDbRow,
-} from "./db.js";
+import { buildOrderDetail, buildOrderSummaries, findOwnedOrder, type OrderDbRow } from "./db.js";
 import { type Env, isProductionEnv } from "./env.js";
 import {
   errorResponse,
@@ -135,21 +129,19 @@ export async function handleListOrders(request: Request, env: Env, url: URL): Pr
   const offset = (page - 1) * pageSize;
 
   const rowsRes = await env.DB.prepare(
-    `SELECT * FROM orders
+    `SELECT orders.*, EXISTS (
+       SELECT 1 FROM budget_revisions r WHERE r.order_id = orders.id AND r.status = 'pending'
+     ) AS has_pending_budget_revision
+     FROM orders
      WHERE ${whereSql}
      ORDER BY updated_at DESC, created_at DESC
      LIMIT ? OFFSET ?`,
   )
     .bind(...params, pageSize, offset)
-    .all<OrderDbRow>();
-
-  const totals = await loadTotalsByOrderId(
-    env.DB,
-    rowsRes.results.map((row) => row.id),
-  );
+    .all<OrderDbRow & { has_pending_budget_revision: number }>();
 
   const payload: PaginatedOrdersResponse = {
-    items: rowsRes.results.map((row) => buildOrderSummary(row, totals.get(row.id) ?? 0)),
+    items: await buildOrderSummaries(env.DB, rowsRes.results),
     page,
     pageSize,
     total,

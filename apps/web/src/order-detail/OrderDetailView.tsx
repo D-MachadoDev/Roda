@@ -3,12 +3,13 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
   type OrderDetail,
-  type OrderStatus,
+  type PublicOrderView,
 } from "@roda/shared";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { PlateTag } from "../components/PlateTag";
 import { StageProgressBar } from "../components/StageProgressBar";
 import { StatusBadge, StatusGlyph } from "../components/StatusBadge";
+import type { StageAttempt } from "./stage-attempt";
 
 const approvalCopy: Record<BudgetVerificationState, string> = {
   missing_budget: "Sin presupuesto registrado",
@@ -42,7 +43,7 @@ export interface OrderDetailViewProps {
   result: DetailResult;
   onBack: () => void;
   suppressFocus: boolean;
-  provisionalStatus?: OrderStatus;
+  pendingStage?: Pick<StageAttempt, "clientRequestId" | "status" | "note">;
   renderCustomerEmail?: (order: OrderDetail) => ReactNode;
   renderBudget?: (order: OrderDetail) => ReactNode;
   renderPhotos?: (order: OrderDetail) => ReactNode;
@@ -56,7 +57,7 @@ export function Budget({
 }: {
   totalFirst?: boolean;
   approval?: OrderDetail["approval"];
-  order: Pick<OrderDetail, "budgetItems" | "budgetTotalCop" | "budgetVerificationState">;
+  order: Pick<PublicOrderView, "budgetItems" | "budgetTotalCop" | "budgetVerificationState">;
 }) {
   const missing = !order.budgetItems.length || order.budgetVerificationState === "missing_budget";
   const total = (
@@ -146,7 +147,7 @@ export function OrderDetailView({
   result,
   onBack,
   suppressFocus,
-  provisionalStatus,
+  pendingStage,
   renderStage,
   renderPhotos,
   renderCustomerEmail,
@@ -219,8 +220,12 @@ export function OrderDetailView({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex flex-wrap items-center gap-2">
             <span className="text-[13px] font-semibold text-ot-secondary">Etapa actual</span>
-            <StatusBadge status={provisionalStatus ?? order.status} />
-            {provisionalStatus && <span aria-live="polite">Por confirmar</span>}
+            <StatusBadge status={order.status} />
+            {pendingStage && (
+              <span aria-live="polite">
+                Por confirmar: {ORDER_STATUS_LABELS[pendingStage.status]}
+              </span>
+            )}
           </span>
           {order.budgetVerificationState === "approved_verified" && (
             <span className="inline-flex items-center gap-1 rounded border border-ot-success-edge bg-ot-success-bg px-2.5 py-0.5 text-[13px] font-semibold text-ot-success">
@@ -292,7 +297,7 @@ export function OrderDetailView({
           </dl>
           {renderCustomerEmail?.(order)}
         </section>
-        <div className="ot-detail-main min-w-0 space-y-4">
+        <div id="presupuesto-orden" tabIndex={-1} className="ot-detail-main min-w-0 space-y-4">
           <Budget order={order} approval={order.approval} />
           {renderBudget?.(order)}
         </div>
@@ -320,6 +325,18 @@ export function OrderDetailView({
                   </div>
                 </li>
               ))}
+              {pendingStage && (
+                <li key={`pending:${pendingStage.clientRequestId}`} className="relative min-w-0">
+                  <span className="ot-timeline-dot" aria-hidden="true" />
+                  <div>
+                    <strong>{ORDER_STATUS_LABELS[pendingStage.status]}</strong>
+                    <p className="text-[13px] text-ot-muted">Pendiente de confirmar</p>
+                    {pendingStage.note && (
+                      <p className="whitespace-pre-wrap">{pendingStage.note}</p>
+                    )}
+                  </div>
+                </li>
+              )}
             </ol>
           </section>
         </div>

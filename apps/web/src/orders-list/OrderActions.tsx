@@ -1,6 +1,7 @@
 import type { OrderStatus, OrderSummary } from "@roda/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, updateOrderStatus } from "../lib/api";
+import { stageBlockReason } from "../stage-availability";
 
 export function buildPublicTrackingUrl(token: string): string {
   const encoded = encodeURIComponent(token);
@@ -42,7 +43,6 @@ export function formatCop(amount: number) {
 function resolvePrimaryAction(
   order: OrderSummary,
 ):
-  | { kind: "whatsapp"; label: string; href: string }
   | { kind: "transition"; label: string; nextStatus: OrderStatus; prominent: boolean }
   | { kind: "detail"; label: string } {
   switch (order.status) {
@@ -54,21 +54,7 @@ function resolvePrimaryAction(
         prominent: false,
       };
     case "diagnosing":
-      return order.budgetTotalCop > 0
-        ? {
-            kind: "transition",
-            label: "Pedir aprobación",
-            nextStatus: "awaiting_approval",
-            prominent: false,
-          }
-        : {
-            kind: "transition",
-            label: "Pasar a En reparación",
-            nextStatus: "in_repair",
-            prominent: false,
-          };
-    case "awaiting_approval":
-      if (order.budgetDecision === "approved") {
+      if (order.budgetVerificationState === "approved_verified") {
         return {
           kind: "transition",
           label: "Pasar a En reparación",
@@ -76,15 +62,19 @@ function resolvePrimaryAction(
           prominent: true,
         };
       }
+      if (!canShareBudget(order)) return { kind: "detail", label: "Ver presupuesto" };
       return {
-        kind: "whatsapp",
-        label: "Enviar por WhatsApp",
-        href: buildWhatsAppShareUrl({
-          publicUrl: buildPublicTrackingUrl(order.publicToken),
-          orderId: order.id,
-          equipmentLabel: order.equipmentLabel,
-          customerPhone: order.customerPhone,
-        }),
+        kind: "transition",
+        label: "Pedir aprobación",
+        nextStatus: "awaiting_approval",
+        prominent: false,
+      };
+    case "awaiting_approval":
+      return {
+        kind: "transition",
+        label: "Pasar a En reparación",
+        nextStatus: "in_repair",
+        prominent: true,
       };
     case "in_repair":
       return {
@@ -108,6 +98,13 @@ function resolvePrimaryAction(
   }
 }
 
+function canShareBudget(order: OrderSummary) {
+  return (
+    order.budgetVerificationState !== "missing_budget" &&
+    order.budgetVerificationState !== "rejected_verified"
+  );
+}
+
 export interface OrderActionProps {
   order: OrderSummary;
   onOpen: (id: string) => void;
@@ -115,10 +112,15 @@ export interface OrderActionProps {
   onSessionCheck: () => void;
 }
 
-export function useOrderAction({ order, onRefresh, onSessionCheck }: OrderActionProps) {
+export function useOrderAction({ order: summary, onRefresh, onSessionCheck }: OrderActionProps) {
+  const [serverOrder, setServerOrder] = useState<OrderSummary>();
+  const order =
+    serverOrder && (serverOrder.version ?? 0) >= (summary.version ?? 0) ? serverOrder : summary;
+  const reasonId = useId();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [isUncertain, setUncertain] = useState(false);
+  const focusOrigin = useRef<Element | null>(null);
   const current = useRef(false);
   const busy = useRef(false);
   useEffect(() => {
@@ -131,7 +133,15 @@ export function useOrderAction({ order, onRefresh, onSessionCheck }: OrderAction
   const primaryAction = resolvePrimaryAction(order);
 
   async function changeOrderStatus(status: OrderStatus) {
-    if (busy.current || isPending || order.version === undefined || order.status === status) return;
+    if (
+      busy.current ||
+      isPending ||
+      order.version === undefined ||
+      order.status === status ||
+      stageBlockReason(order, status)
+    )
+      return;
+    focusOrigin.current = document.activeElement;
     busy.current = true;
     setPending(true);
     setError("");
@@ -147,6 +157,18 @@ export function useOrderAction({ order, onRefresh, onSessionCheck }: OrderAction
       if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
         onSessionCheck();
         return;
+      }
+      if (failure instanceof ApiError && failure.status === 409) {
+        const latest = failure.currentOrder;
+        if (
+          latest?.id === order.id &&
+          typeof latest.version === "number" &&
+          latest.version >= order.version
+        ) {
+          setServerOrder(latest);
+          setError(failure.message);
+          return;
+        }
       }
       if (
         !(failure instanceof ApiError) ||
@@ -167,44 +189,64 @@ export function useOrderAction({ order, onRefresh, onSessionCheck }: OrderAction
     }
   }
 
-  return { error, isPending, isUncertain, primaryAction, changeOrderStatus };
+  return {
+    order,
+    error,
+    isPending,
+    isUncertain,
+    primaryAction,
+    changeOrderStatus,
+    reasonId,
+    focusOrigin,
+  };
 }
 
 export function OrderPrimaryAction({
   action,
   open,
   showDetail = true,
+  showSelectReason = false,
 }: {
   action: ReturnType<typeof useOrderAction>;
   open: () => void;
   showDetail?: boolean;
+  showSelectReason?: boolean;
 }) {
-  const { error, isPending, primaryAction, changeOrderStatus } = action;
+  const { order, error, isPending, primaryAction, changeOrderStatus, reasonId, focusOrigin } =
+    action;
+  const blocked =
+    primaryAction.kind === "transition" ? stageBlockReason(order, primaryAction.nextStatus) : null;
+  const reason =
+    blocked ??
+    (showSelectReason || order.status === "diagnosing"
+      ? stageBlockReason(order, "delivered")
+      : null);
+  const share =
+    (order.status === "awaiting_approval" && blocked && canShareBudget(order)) ||
+    (Boolean(blocked) && order.hasPendingBudgetRevision);
+  const alert = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (error && (active === document.body || active === focusOrigin.current)) {
+      alert.current?.focus({ preventScroll: true });
+    }
+  }, [error, focusOrigin]);
   return (
     <>
       {error && (
-        <p className="text-sm font-semibold text-ot-error" role="alert">
+        <p ref={alert} tabIndex={-1} className="text-sm font-semibold text-ot-error" role="alert">
           {error}
         </p>
       )}
-      {primaryAction.kind === "whatsapp" && (
-        <a
-          href={primaryAction.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ot-btn flex min-h-11 w-full items-center justify-center rounded-md bg-ot-action px-4 py-2 text-[14.5px] font-extrabold text-ot-on-action hover:bg-ot-action-hover"
-        >
-          {primaryAction.label}
-        </a>
-      )}
-
       {primaryAction.kind === "transition" && (
         <button
           type="button"
-          disabled={isPending}
+          disabled={Boolean(blocked)}
+          aria-disabled={isPending || undefined}
           aria-busy={isPending}
+          aria-describedby={blocked ? reasonId : undefined}
           onClick={() => void changeOrderStatus(primaryAction.nextStatus)}
-          className={`ot-btn min-h-11 w-full rounded-md px-4 py-2 text-[14.5px] font-bold disabled:opacity-60 ${
+          className={`ot-btn min-h-11 w-full rounded-md px-4 py-2 text-[14.5px] font-bold disabled:opacity-60 aria-disabled:opacity-60 ${
             primaryAction.prominent
               ? "bg-ot-action font-extrabold text-ot-on-action hover:bg-ot-action-hover"
               : "border border-ot-control bg-ot-paper text-ot-ink hover:bg-ot-surface-alt"
@@ -214,7 +256,36 @@ export function OrderPrimaryAction({
         </button>
       )}
 
-      {primaryAction.kind === "detail" && showDetail && (
+      {reason && (
+        <p id={reasonId} className="mt-1 text-[13px] text-ot-secondary">
+          {reason}
+        </p>
+      )}
+      {share && (
+        <a
+          href={buildWhatsAppShareUrl({
+            publicUrl: buildPublicTrackingUrl(order.publicToken),
+            orderId: order.id,
+            equipmentLabel: order.equipmentLabel,
+            customerPhone: order.customerPhone,
+          })}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center font-semibold text-ot-link underline"
+        >
+          Compartir presupuesto por WhatsApp
+        </a>
+      )}
+      {blocked && !share && (
+        <button
+          type="button"
+          onClick={open}
+          className="inline-flex min-h-11 items-center font-semibold text-ot-link underline"
+        >
+          Ver presupuesto
+        </button>
+      )}
+      {primaryAction.kind === "detail" && (showDetail || primaryAction.label !== "Ver detalle") && (
         <button
           type="button"
           onClick={open}

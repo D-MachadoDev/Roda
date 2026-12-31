@@ -1,11 +1,11 @@
 import {
-  isBudgetGatedStatus,
   ORDER_STATUS_LABELS,
   ORDER_STATUSES,
   type OrderDetail,
   type OrderStatus,
 } from "@roda/shared";
 import { useId, useLayoutEffect, useRef } from "react";
+import { stageBlockReason } from "../stage-availability";
 
 export type StageFeedback =
   | "idle"
@@ -47,13 +47,17 @@ export function OrderStage({
   const notice = useRef<HTMLParagraphElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const saving = feedback === "saving";
-  const approved =
-    order.budgetVerificationState === "approved_verified" && order.budgetItems.length > 0;
-  const blocked = !approved && isBudgetGatedStatus(selected);
+  const blocked = stageBlockReason(order, selected);
+  const approvalReason = stageBlockReason(order, "in_repair");
+  const finishReason = stageBlockReason(order, "delivered");
+  const canShare =
+    order.hasPendingBudgetRevision ||
+    (order.budgetVerificationState !== "missing_budget" &&
+      order.budgetVerificationState !== "rejected_verified");
   const disabled =
     saving ||
     locked ||
-    blocked ||
+    Boolean(blocked) ||
     Boolean(noteError) ||
     (selected === order.status && !note.trim());
   const current = ORDER_STATUS_LABELS[order.status];
@@ -79,89 +83,97 @@ export function OrderStage({
     else if (feedback !== "idle" && feedback !== "saving") notice.current?.focus();
   }, [feedback, noteError]);
   return (
-    <>
-      <section className="ot-sheet space-y-3">
-        <h2 className="ot-section-title">Actualizar estado</h2>
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!disabled) onSave();
-          }}
+    <section className="ot-sheet space-y-3">
+      <h2 className="ot-section-title">Actualizar estado</h2>
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!disabled) onSave();
+        }}
+      >
+        <fieldset
+          disabled={saving || locked}
+          aria-describedby={finishReason ? `${id}-gate` : undefined}
         >
-          <fieldset
-            disabled={saving || locked}
-            aria-describedby={approved ? undefined : `${id}-gate`}
-          >
-            <label className="field">
-              Etapa de la orden
-              <select
-                value={selected}
-                onChange={(event) => {
-                  const status = ORDER_STATUSES.find(
-                    (option) => option === event.currentTarget.value,
-                  );
-                  if (status) onSelect(status);
-                }}
-              >
-                {ORDER_STATUSES.map((status) => (
-                  <option
-                    key={status}
-                    value={status}
-                    disabled={!approved && isBudgetGatedStatus(status)}
-                  >
-                    {ORDER_STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </fieldset>
-          {!approved && (
-            <p id={`${id}-gate`}>
-              Para reparar, marcar como listo o entregar, se necesita la aprobación verificada del
-              presupuesto vigente, incluso si el total es cero.
-            </p>
-          )}
-          <div className="field">
-            <label htmlFor={`${id}-note`}>Nota para el historial (opcional)</label>
-            <textarea
-              ref={input}
-              id={`${id}-note`}
-              rows={2}
-              value={note}
-              disabled={saving || (locked && !recoveringNote)}
-              onChange={(e) => onNote(e.currentTarget.value)}
-              aria-invalid={Boolean(noteError)}
-              aria-describedby={`${id}-hint`}
-            />
-            <p id={`${id}-hint`} className={noteError ? "error" : undefined}>
-              {noteError || "Máximo 500 caracteres."}
-            </p>
+          <label className="field">
+            Etapa de la orden
+            <select
+              value={selected}
+              onChange={(event) => {
+                const status = ORDER_STATUSES.find(
+                  (option) => option === event.currentTarget.value,
+                );
+                if (status) onSelect(status);
+              }}
+            >
+              {ORDER_STATUSES.map((status) => (
+                <option
+                  key={status}
+                  value={status}
+                  disabled={Boolean(stageBlockReason(order, status))}
+                >
+                  {ORDER_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+        {finishReason && (
+          <div id={`${id}-gate`} className="space-y-1 text-sm text-ot-secondary">
+            {approvalReason && <p>{approvalReason}</p>}
+            {finishReason !== approvalReason && <p>{finishReason}</p>}
+            <a
+              className="inline-flex min-h-11 items-center text-ot-link underline"
+              href={canShare ? "#compartir-presupuesto" : "#presupuesto-orden"}
+            >
+              {canShare ? "Ir a compartir presupuesto" : "Ir al presupuesto"}
+            </a>
           </div>
-          {feedback !== "idle" && (
-            <p
-              ref={notice}
-              tabIndex={-1}
-              role={warning ? "alert" : "status"}
-              className={warning ? "error" : undefined}
-            >
-              {messages[feedback]}
-            </p>
-          )}
-          <button type="submit" disabled={disabled}>
-            {saving ? "Guardando…" : selected === order.status ? "Guardar nota" : "Guardar cambio"}
+        )}
+        <div className="field">
+          <label htmlFor={`${id}-note`}>Nota para el historial (opcional)</label>
+          <textarea
+            ref={input}
+            id={`${id}-note`}
+            rows={2}
+            value={note}
+            disabled={saving || (locked && !recoveringNote)}
+            onChange={(e) => onNote(e.currentTarget.value)}
+            aria-invalid={Boolean(noteError)}
+            aria-describedby={`${id}-hint`}
+          />
+          <p id={`${id}-hint`} className={noteError ? "error" : undefined}>
+            {noteError || "Máximo 500 caracteres."}
+          </p>
+        </div>
+        {feedback !== "idle" && (
+          <p
+            ref={notice}
+            tabIndex={-1}
+            role={warning ? "alert" : "status"}
+            className={warning ? "error" : undefined}
+          >
+            {messages[feedback]}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={disabled}
+          aria-describedby={blocked ? `${id}-gate` : undefined}
+        >
+          {saving ? "Guardando…" : selected === order.status ? "Guardar nota" : "Guardar cambio"}
+        </button>
+        {feedback === "uncertain" && onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={recoveringNote && (!note.trim() || Boolean(noteError))}
+          >
+            Reenviar el mismo cambio
           </button>
-          {feedback === "uncertain" && onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              disabled={recoveringNote && (!note.trim() || Boolean(noteError))}
-            >
-              Reenviar el mismo cambio
-            </button>
-          )}
-        </form>
-      </section>
-    </>
+        )}
+      </form>
+    </section>
   );
 }

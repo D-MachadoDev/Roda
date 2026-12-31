@@ -2,6 +2,7 @@ import { ORDER_STATUS_LABELS, ORDER_STATUSES } from "@roda/shared";
 import { PlateTag } from "../components/PlateTag";
 import { StageProgressBar } from "../components/StageProgressBar";
 import { StatusBadge } from "../components/StatusBadge";
+import { stageBlockReason } from "../stage-availability";
 import {
   buildPublicTrackingUrl,
   formatCop,
@@ -17,9 +18,9 @@ function formatShortDate(iso: string) {
 }
 
 export function OrderCard(props: OrderActionProps) {
-  const { order, onOpen } = props;
+  const { onOpen } = props;
   const action = useOrderAction(props);
-  const { isPending, isUncertain, changeOrderStatus } = action;
+  const { order, isPending, isUncertain, changeOrderStatus, reasonId } = action;
   const isPriority = order.status === "awaiting_approval" || isUncertain;
   const selectId = `status-select-${order.id}`;
 
@@ -53,12 +54,12 @@ export function OrderCard(props: OrderActionProps) {
               Estado por comprobar
             </span>
           )}
-          {order.budgetDecision === "approved" && (
+          {order.budgetVerificationState === "approved_verified" && (
             <span className="inline-flex items-center gap-1 rounded border border-ot-success-edge bg-ot-success-bg px-2 py-0.5 text-[12px] font-bold text-ot-success">
               <span>Aprobado</span>
             </span>
           )}
-          {order.budgetDecision === "rejected" && (
+          {order.budgetVerificationState === "rejected_verified" && (
             <span className="inline-flex items-center gap-1 rounded border border-ot-error-edge bg-ot-error-bg px-2 py-0.5 text-[12px] font-bold text-ot-error">
               <span aria-hidden="true">×</span>
               <span>Rechazado</span>
@@ -82,7 +83,7 @@ export function OrderCard(props: OrderActionProps) {
       </div>
 
       <div className="space-y-2.5">
-        <OrderPrimaryAction action={action} open={() => onOpen(order.id)} />
+        <OrderPrimaryAction action={action} open={() => onOpen(order.id)} showSelectReason />
 
         {/* Utilidades secundarias discretas sin competir con la acción principal */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ot-rule-soft pt-2 text-[13px]">
@@ -112,6 +113,7 @@ export function OrderCard(props: OrderActionProps) {
               value={order.status}
               disabled={isPending}
               aria-busy={isPending}
+              aria-describedby={stageBlockReason(order, "delivered") ? reasonId : undefined}
               onChange={(event) => {
                 const nextStatus = ORDER_STATUSES.find(
                   (status) => status === event.currentTarget.value,
@@ -121,7 +123,11 @@ export function OrderCard(props: OrderActionProps) {
               className="min-h-11 min-w-0 max-w-full rounded border border-ot-rule bg-ot-surface-alt px-2 py-1 text-[12.5px] font-semibold text-ot-ink disabled:opacity-60"
             >
               {ORDER_STATUSES.map((statusOption) => (
-                <option key={statusOption} value={statusOption}>
+                <option
+                  key={statusOption}
+                  value={statusOption}
+                  disabled={Boolean(stageBlockReason(order, statusOption))}
+                >
                   {ORDER_STATUS_LABELS[statusOption]}
                 </option>
               ))}

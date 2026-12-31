@@ -1,6 +1,5 @@
 import {
   formatValidationErrors,
-  isBudgetGatedStatus,
   type OrderDetail,
   type OrderStatus,
   type WorkshopPublicDTO,
@@ -8,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchCurrentWorkshop, updateOrderStatus } from "../lib/api";
 import { PhotoEditor, Share } from "../Photos";
+import { stageBlockReason } from "../stage-availability";
 import { CustomerEmailEditor } from "./CustomerEmailEditor";
 import { OrderBudgetEditor } from "./OrderBudgetEditor";
 import { OrderDetailView } from "./OrderDetailView";
@@ -193,10 +193,7 @@ export function OrderDetailWithStage({
   }
 
   function save() {
-    if (attempt || inFlight.current || blocked) return;
-    const approved =
-      order.budgetVerificationState === "approved_verified" && order.budgetItems.length > 0;
-    if (!approved && isBudgetGatedStatus(selected)) return;
+    if (attempt || inFlight.current || blocked || stageBlockReason(order, selected)) return;
     const parsed = stageAttemptSchema.safeParse({
       status: selected,
       note,
@@ -218,7 +215,7 @@ export function OrderDetailWithStage({
   }
 
   function selectStatus(status: OrderStatus) {
-    if (attempt || inFlight.current || blocked) return;
+    if (attempt || inFlight.current || blocked || stageBlockReason(order, status)) return;
     setSelected(status);
     setError("");
     setFeedback("idle");
@@ -257,7 +254,7 @@ export function OrderDetailWithStage({
       result={{ kind: "success", order }}
       onBack={onBack}
       suppressFocus={suppressFocus}
-      provisionalStatus={feedback === "saving" ? attempt?.status : undefined}
+      pendingStage={feedback === "saving" ? (snapshot ?? undefined) : undefined}
       renderCustomerEmail={(confirmed) => (
         <CustomerEmailEditor
           order={confirmed}
@@ -302,7 +299,9 @@ export function OrderDetailWithStage({
       )}
       renderStage={(confirmed) => (
         <>
-          <Share token={confirmed.publicToken} privateView />
+          <div id="compartir-presupuesto" tabIndex={-1}>
+            <Share token={confirmed.publicToken} privateView />
+          </div>
           {error && (
             <p role="alert" className="error">
               {error}

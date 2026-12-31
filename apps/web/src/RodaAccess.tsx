@@ -7,7 +7,13 @@ export function AccessHeading({ title, description }: { title: string; descripti
     <header className="mb-4">
       <div className="ot-access-heading">
         <div className="flex min-w-0 items-center gap-3">
-          <BrandMark size={38} />
+          <a
+            href="/"
+            aria-label="Roda, inicio del acceso"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-sm"
+          >
+            <BrandMark size={38} />
+          </a>
           <h1 className="ot-access-title font-extrabold leading-tight tracking-tight text-ot-ink">
             {title}
           </h1>

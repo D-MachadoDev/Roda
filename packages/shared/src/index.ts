@@ -38,6 +38,7 @@ export {
   BUDGET_GATED_STATUSES,
   type BudgetDecision,
   isBudgetGatedStatus,
+  isBudgetRevisionGatedStatus,
   ORDER_STATUS_LABELS,
   ORDER_STATUS_META,
   ORDER_STATUSES,

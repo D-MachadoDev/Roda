@@ -71,6 +71,10 @@ export const BUDGET_GATED_STATUSES = [
   "delivered",
 ] as const satisfies readonly OrderStatus[];
 
+export function isBudgetRevisionGatedStatus(status: OrderStatus): boolean {
+  return status === "ready" || status === "delivered";
+}
+
 export function isBudgetGatedStatus(status: OrderStatus): boolean {
   return (BUDGET_GATED_STATUSES as readonly string[]).includes(status);
 }
