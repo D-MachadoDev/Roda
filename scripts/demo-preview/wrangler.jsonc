@@ -1,0 +1,39 @@
+{
+  "name": "roda-demo-preview",
+  "main": "./email-double-entry.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "alias": { "@roda/shared": "../../packages/shared/dist/index.js" },
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/assets/*",
+      "/sw.js",
+      "/ordenes",
+      "/seguimiento/*",
+      "/restablecer-contrasena"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "roda-demo-preview",
+      "database_id": "00000000-0000-0000-0000-000000000002",
+      "migrations_dir": "../../migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "roda-demo-preview-photos" }],
+  "routes": [],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "ENVIRONMENT": "demo-preview",
+    "ENABLE_DEMO_LOGIN": "false",
+    "DEMO_WORKSHOP_EMAIL": "demo@roda.example.test",
+    "PUBLIC_APP_URL": "http://localhost:5178"
+  }
+}
