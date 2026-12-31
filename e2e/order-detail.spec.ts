@@ -33,7 +33,7 @@ test("opens private detail, retries, restores the filtered page and focus, and d
   const second = await createOrder(page, "Equipo Dos");
   const filters = "?q=Equipo&status=received&page=2&pageSize=1";
   await page.goto(`/${filters}`);
-  const openFirst = page.getByRole("button", { name: /Abrir orden.*Equipo Uno/ });
+  const openFirst = page.getByRole("button", { name: /Ver detalle.*Equipo Uno/ });
   await expect(openFirst).toBeVisible();
 
   const firstEndpoint = `**/api/orders/${first.id}`;
@@ -47,14 +47,14 @@ test("opens private detail, retries, restores the filtered page and focus, and d
   await expect(page.getByRole("alert")).toContainText("No pudimos cargar la orden.");
   await page.unroute(firstEndpoint);
   await page.getByRole("button", { name: "Reintentar" }).click();
-  const firstHeading = page.getByRole("heading", { name: "Equipo Uno" });
+  const firstHeading = page.getByRole("heading", { name: /Equipo Uno/ });
   await expect(firstHeading).toBeFocused();
   await expect(page.getByText("Diagnóstico", { exact: true })).toBeVisible();
   await expect(page.getByText("$ 0 COP", { exact: true }).last()).toBeVisible();
 
   await page.reload();
   await expect(firstHeading).toBeFocused();
-  await page.getByRole("button", { name: "Volver al listado" }).click();
+  await page.getByRole("button", { name: "Volver a órdenes" }).click();
   await expect(page).toHaveURL(`/${filters}`);
   await expect(openFirst).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(originScroll);
@@ -83,14 +83,14 @@ test("opens private detail, retries, restores the filtered page and focus, and d
     await page.goBack();
     await expect(openFirst).toBeFocused();
     await page.getByRole("button", { name: "Anterior" }).click();
-    await page.getByRole("button", { name: /Abrir orden.*Equipo Dos/ }).click();
-    await expect(page.getByRole("heading", { name: "Equipo Dos" })).toBeFocused();
+    await page.getByRole("button", { name: /Ver detalle.*Equipo Dos/ }).click();
+    await expect(page.getByRole("heading", { name: /Equipo Dos/ })).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`/ordenes/${second.id}\\?`));
   } finally {
     gate.resolve();
   }
   await delivered.promise;
-  await expect(page.getByRole("heading", { name: "Equipo Dos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Equipo Dos/ })).toBeVisible();
   await expect(firstHeading).toHaveCount(0);
 
   const direct = await browser.newContext({
@@ -100,21 +100,21 @@ test("opens private detail, retries, restores the filtered page and focus, and d
   try {
     const directPage = await direct.newPage();
     await directPage.goto(new URL(`/ordenes/${first.id}${filters}`, page.url()).href);
-    await expect(directPage.getByRole("heading", { name: "Equipo Uno" })).toBeFocused();
+    await expect(directPage.getByRole("heading", { name: /Equipo Uno/ })).toBeFocused();
     await directPage.keyboard.press("Shift+Tab");
-    await expect(directPage.getByRole("button", { name: "Volver al listado" })).toBeFocused();
+    await expect(directPage.getByRole("button", { name: "Volver a órdenes" })).toBeFocused();
     await directPage.keyboard.press("Enter");
     await expect(directPage).toHaveURL(`/${filters}`);
     await expect(directPage.getByRole("region", { name: "Resultados" })).toBeFocused();
     await expect(directPage.getByLabel("Buscar orden")).toHaveValue("Equipo");
-    await expect(directPage.getByText("2 órdenes · Página 2 de 2")).toBeVisible();
+    await expect(directPage.getByText("2 órdenes encontradas")).toBeVisible();
     const missing = directPage.waitForResponse("**/api/orders/OT-00000000");
     await directPage.goto(new URL(`/ordenes/OT-00000000${filters}`, page.url()).href);
     expect((await missing).status()).toBe(404);
     await expect(directPage.getByRole("heading", { name: "Orden no disponible" })).toBeFocused();
-    await directPage.getByRole("button", { name: "Volver al listado" }).click();
+    await directPage.getByRole("button", { name: "Volver a órdenes" }).click();
     await expect(directPage).toHaveURL(`/${filters}`);
-    await expect(directPage.getByRole("button", { name: /Abrir orden.*Equipo Uno/ })).toBeVisible();
+    await expect(directPage.getByRole("button", { name: /Ver detalle.*Equipo Uno/ })).toBeVisible();
 
     expect((await directPage.request.post("/api/auth/logout")).status()).toBe(200);
     expect(

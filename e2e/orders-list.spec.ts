@@ -25,11 +25,11 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
 }) => {
   // 1. Register Workshop A and verify empty state
   await page.goto("/");
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
   await page.getByLabel("Nombre del taller").fill("Taller Listado A");
   await page.getByLabel("Correo electrónico").fill("listado-a@demo.test");
   await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
-  await page.getByRole("button", { name: "Registrar taller" }).click();
+  await page.getByRole("button", { name: "Crear cuenta del taller" }).click();
 
   await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
   await expect(page.getByText("Todavía no hay órdenes en el taller.")).toBeVisible();
@@ -56,7 +56,7 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
   await expect(page.getByText("Todavía no hay órdenes en el taller.")).toBeVisible();
   await page.unroute("**/api/orders?*");
 
-  // 3. Seed 3 real orders in SQLite (more than 1 page at pageSize=2)
+  // 3. Seed 3 real orders in D1 (more than 1 page at pageSize=2)
   await createOrderViaApi(page, {
     customerName: "Cliente Alfa",
     equipmentLabel: "Laptop Alfa",
@@ -75,22 +75,34 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
 
   // 4. Deep-link with pageSize=2, verify pagination, URL sync, reload, and Back
   await page.goto("/?pageSize=2");
-  await expect(page.getByText("3 órdenes · Página 1 de 2")).toBeVisible();
-  await expect(page.locator(".orders-row")).toHaveCount(2);
+  await expect(page.getByText("3 órdenes encontradas")).toBeVisible();
+  await expect(page.getByText("Página 1 de 2")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Órdenes por última actualización" }).getByRole("listitem"),
+  ).toHaveCount(2);
 
   await page.getByRole("button", { name: "Siguiente" }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(page).toHaveURL(/pageSize=2/);
-  await expect(page.getByText("3 órdenes · Página 2 de 2")).toBeVisible();
-  await expect(page.locator(".orders-row")).toHaveCount(1);
+  await expect(page.getByText("3 órdenes encontradas")).toBeVisible();
+  await expect(page.getByText("Página 2 de 2")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Órdenes por última actualización" }).getByRole("listitem"),
+  ).toHaveCount(1);
 
   await page.reload();
-  await expect(page.getByText("3 órdenes · Página 2 de 2")).toBeVisible();
-  await expect(page.locator(".orders-row")).toHaveCount(1);
+  await expect(page.getByText("3 órdenes encontradas")).toBeVisible();
+  await expect(page.getByText("Página 2 de 2")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Órdenes por última actualización" }).getByRole("listitem"),
+  ).toHaveCount(1);
 
   await page.goBack();
-  await expect(page.getByText("3 órdenes · Página 1 de 2")).toBeVisible();
-  await expect(page.locator(".orders-row")).toHaveCount(2);
+  await expect(page.getByText("3 órdenes encontradas")).toBeVisible();
+  await expect(page.getByText("Página 1 de 2")).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Órdenes por última actualización" }).getByRole("listitem"),
+  ).toHaveCount(2);
 
   // 5. Validation error for q > 120 chars (no API call fired)
   let invalidRequestCount = 0;
@@ -109,7 +121,7 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
 
   // 6. Filter by q + status, verify URL & reload, then clear filters
   await page.getByLabel("Buscar orden").fill("Alfa");
-  await page.locator(".orders-select select").selectOption("received");
+  await page.getByLabel("Etapa", { exact: true }).selectOption("received");
   await page.getByRole("button", { name: "Buscar" }).click();
 
   await expect(page).toHaveURL(/q=Alfa/);
@@ -119,13 +131,14 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
 
   await page.reload();
   await expect(page.getByLabel("Buscar orden")).toHaveValue("Alfa");
-  await expect(page.locator(".orders-select select")).toHaveValue("received");
+  await expect(page.getByLabel("Etapa", { exact: true })).toHaveValue("received");
   await expect(page.getByRole("heading", { name: "Laptop Alfa" })).toBeVisible();
 
   await page.getByRole("button", { name: "Limpiar filtros" }).click();
   await expect(page).not.toHaveURL(/q=/);
   await expect(page).not.toHaveURL(/status=/);
-  await expect(page.getByText("3 órdenes · Página 1 de 2")).toBeVisible();
+  await expect(page.getByText("3 órdenes encontradas")).toBeVisible();
+  await expect(page.getByText("Página 1 de 2")).toBeVisible();
 
   // 7. Hold a complete Alfa response, render Beta, then release Alfa.
   const alfaReady = Promise.withResolvers<void>();
@@ -159,6 +172,7 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
   const betaHeading = page.getByRole("heading", { name: "Impresora Beta" });
   const alfaHeading = page.getByRole("heading", { name: "Laptop Alfa" });
   try {
+    await expect(page.getByRole("status").filter({ hasText: "Cargando órdenes…" })).toBeVisible();
     await page.getByLabel("Buscar orden").fill("Beta");
     await page.getByRole("button", { name: "Buscar" }).click();
     await expect(betaHeading).toBeVisible();
@@ -189,14 +203,14 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
 
   // 8. Workshop isolation: logout A, register B -> URL cleared, empty list, no A leak
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  await expect(page.getByRole("button", { name: "Crear cuenta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Crear cuenta", exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/q=/);
 
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
   await page.getByLabel("Nombre del taller").fill("Taller Listado B");
   await page.getByLabel("Correo electrónico").fill("listado-b@demo.test");
   await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
-  await page.getByRole("button", { name: "Registrar taller" }).click();
+  await page.getByRole("button", { name: "Crear cuenta del taller" }).click();
 
   await expect(page.getByText("Todavía no hay órdenes en el taller.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Impresora Beta" })).toHaveCount(0);

@@ -61,7 +61,7 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
   await type("Nombre del taller", workshopName);
   await type("Correo electrónico", `teclado-${suffix}@demo.test`);
   await type("Contraseña", "clave-sintetica-teclado");
-  await activate(button("Registrar taller"));
+  await activate(button("Crear cuenta del taller"));
   await expect(page.getByText(`Registraste ${workshopName} en Roda.`)).toBeFocused();
 
   const initialOrders = await listOrders();
@@ -77,9 +77,9 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
   });
 
   await activate(button("Crear orden"));
-  await expect(page.getByRole("heading", { name: "Nueva orden" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Nueva orden de reparación" })).toBeFocused();
   await type("Nombre del cliente", invalidOrder.customerName);
-  await type("Celular del cliente", invalidOrder.customerPhone);
+  await type("Teléfono / WhatsApp del cliente", invalidOrder.customerPhone);
   await type("Equipo o vehículo", invalidOrder.equipmentLabel);
   await type("Problema reportado", invalidOrder.problemDescription);
   await type("Descripción", invalidOrder.budgetItems[0].description);
@@ -132,9 +132,9 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
   await type("Buscar orden", equipmentLabel);
   await activate(button("Buscar"));
   await expect(page).toHaveURL(/q=Bicicleta/);
-  const openOrder = button(/Abrir orden.*Bicicleta teclado/);
+  const openOrder = button(/Ver detalle.*Bicicleta teclado/);
   await activate(openOrder);
-  await expect(page.getByRole("heading", { name: equipmentLabel })).toBeFocused();
+  await expect(page.getByRole("heading", { name: new RegExp(equipmentLabel) })).toBeFocused();
 
   const detailPath = `/api/orders/${order.id}`;
   async function readOrder() {
@@ -152,13 +152,12 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
     budgetItems: [{ ...invalidOrder.budgetItems[0], lineTotalCop: 0 }],
   });
 
-  const received = page.getByRole("radio", { name: "Recibido", exact: true });
-  const diagnosing = page.getByRole("radio", { name: "En diagnóstico", exact: true });
-  await reach(received);
-  await expect(received).toBeChecked();
-  await key("ArrowRight");
-  await expect(diagnosing).toBeFocused();
-  await expect(diagnosing).toBeChecked();
+  const stages = page.getByLabel("Etapa de la orden");
+  await reach(stages);
+  await expect(stages).toHaveValue("received");
+  await key("ArrowDown");
+  await expect(stages).toBeFocused();
+  await expect(stages).toHaveValue("diagnosing");
   await type("Nota para el historial (opcional)", note);
   const savedResponse = page.waitForResponse(
     (response) =>
@@ -168,7 +167,7 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
   await activate(button("Guardar cambio"));
   expect((await savedResponse).status()).toBe(200);
   await expect(page.getByRole("status")).toBeFocused();
-  await expect(page.locator(".roda-history li").filter({ hasText: note })).toHaveCount(1);
+  await expect(page.locator(".ot-timeline li").filter({ hasText: note })).toHaveCount(1);
 
   const saved = await readOrder();
   expect(saved).toMatchObject({ status: "diagnosing", budgetTotalCop: 0, customerName });
@@ -180,7 +179,7 @@ test("registers, validates and saves a zero-COP order using the keyboard", async
   expect(await listOrders()).toMatchObject({ total: 1, items: [{ id: order.id }] });
   expect(browserWrites).toEqual(["PUT", "PATCH"]);
 
-  await activate(button("Volver al listado"), "Shift+Tab");
+  await activate(button("← Volver a órdenes"), "Shift+Tab");
   await expect(openOrder).toBeFocused();
   await expect(page).toHaveURL(/q=Bicicleta/);
   process.stdout.write(

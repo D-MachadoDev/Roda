@@ -1,27 +1,27 @@
 import { expect, type Page, test } from "@playwright/test";
 
 async function registerWorkshop(page: Page, name: string, email: string) {
-  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
   await page.getByLabel("Nombre del taller").fill(name);
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
-  await page.getByRole("button", { name: "Registrar taller" }).click();
+  await page.getByRole("button", { name: "Crear cuenta del taller" }).click();
   await expect(page.getByText(`Registraste ${name} en Roda.`)).toBeVisible();
 }
 
 async function loginWorkshop(page: Page, email: string) {
-  const loginButton = page.getByRole("button", { name: "Entrar" });
+  const loginButton = page.getByRole("button", { name: "Entrar", exact: true });
   if (await loginButton.isVisible()) {
     await loginButton.click();
   }
   await page.getByLabel("Correo electrónico").fill(email);
   await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
-  await page.getByRole("button", { name: "Iniciar sesión" }).click();
+  await page.getByRole("button", { name: "Entrar al panel" }).click();
 }
 
 async function fillValidOrder(page: Page, customerName = "Cliente 403") {
   await page.getByLabel("Nombre del cliente").fill(customerName);
-  await page.getByLabel("Celular del cliente").fill("3001234567");
+  await page.getByLabel("Teléfono / WhatsApp del cliente").fill("3001234567");
   await page.getByLabel("Equipo o vehículo").fill("Laptop Prueba 403");
   await page.getByLabel("Problema reportado").fill("No enciende tras cambio de taller.");
   await page.getByLabel("Descripción").fill("Revisión general");
@@ -55,19 +55,20 @@ test("403 initial PUT on workshop switch clears new marker, revalidates /me, ann
   };
   const workshopAId = meA.workshop.id;
 
-  const newOrderBtn = pageA.getByRole("button", { name: /^(Nueva|Crear) orden$/ });
+  const newOrderBtn = pageA.getByRole("button", { name: /^(\+ Nueva|Crear) orden$/ });
   await newOrderBtn.focus();
   await pageA.keyboard.press("Enter");
-  await expect(pageA.getByRole("heading", { name: "Nueva orden" })).toBeVisible();
+  await expect(pageA.getByRole("heading", { name: "Nueva orden de reparación" })).toBeVisible();
 
   // Focus must land on Nueva orden heading or first field
   const activeTagAfterOpen = await pageA.evaluate(() => {
     const el = document.activeElement;
     return el ? `${el.tagName}:${el.getAttribute("id") ?? el.textContent?.trim()}` : "none";
   });
-  expect(activeTagAfterOpen === "H1:Nueva orden" || activeTagAfterOpen.startsWith("INPUT:")).toBe(
-    true,
-  );
+  expect(
+    activeTagAfterOpen === "H1:Nueva orden de reparación" ||
+      activeTagAfterOpen.startsWith("INPUT:"),
+  ).toBe(true);
 
   await fillValidOrder(pageA, "Borrador Secreto A");
 
@@ -115,7 +116,7 @@ test("403 preserves prior uncertain marker for Workshop A, isolates from B, and 
   };
   const workshopAId = meA.workshop.id;
 
-  await pageA.getByRole("button", { name: /^(Nueva|Crear) orden$/ }).click();
+  await pageA.getByRole("button", { name: /^(\+ Nueva|Crear) orden$/ }).click();
   await fillValidOrder(pageA, "Cliente Previo A");
 
   // First PUT succeeds on server, but response is aborted in browser -> uncertain marker for A
@@ -193,7 +194,7 @@ test("focus lands on Nueva orden heading or first field when re-entering after 4
   await page.goto("/");
   await registerWorkshop(page, "Taller Foco", "foco@demo.test");
 
-  await page.getByRole("button", { name: /^(Nueva|Crear) orden$/ }).click();
+  await page.getByRole("button", { name: /^(\+ Nueva|Crear) orden$/ }).click();
   await fillValidOrder(page, "Cliente Foco");
 
   // Abort PUT without hitting server
@@ -215,18 +216,19 @@ test("focus lands on Nueva orden heading or first field when re-entering after 4
 
   await reenterBtn.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Nueva orden" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nueva orden de reparación" })).toBeVisible();
 
   const activeAfterReenter = await page.evaluate(() => {
     const el = document.activeElement;
     return el ? `${el.tagName}:${el.getAttribute("id") ?? el.textContent?.trim()}` : "none";
   });
-  expect(activeAfterReenter === "H1:Nueva orden" || activeAfterReenter.startsWith("INPUT:")).toBe(
-    true,
-  );
+  expect(
+    activeAfterReenter === "H1:Nueva orden de reparación" ||
+      activeAfterReenter.startsWith("INPUT:"),
+  ).toBe(true);
 
   // Typing in another field must not lose focus
-  const phoneInput = page.getByLabel("Celular del cliente");
+  const phoneInput = page.getByLabel("Teléfono / WhatsApp del cliente");
   await phoneInput.focus();
   await page.keyboard.type("3009998877");
   await expect(phoneInput).toBeFocused();

@@ -31,11 +31,11 @@ async function readOrder(page: Page, id: string) {
 }
 
 function stageLabel(page: Page) {
-  return page.locator(".detail-meta strong");
+  return page.locator(".ot-tracking-head .ot-status");
 }
 
 function history(page: Page) {
-  return page.locator(".roda-history li");
+  return page.locator(".ot-timeline li");
 }
 
 function stageNote(page: Page) {
@@ -71,9 +71,11 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
   });
 
   await page.goto(`/ordenes/${order.id}`);
-  await expect(page.getByRole("heading", { name: "Cambiar etapa" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "En reparación" })).toBeDisabled();
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await expect(page.getByRole("heading", { name: "Actualizar estado" })).toBeVisible();
+  await expect(
+    page.getByLabel("Etapa de la orden").getByRole("option", { name: "En reparación" }),
+  ).toBeDisabled();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await stageNote(page).fill("x".repeat(501));
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(stageNote(page)).toHaveAttribute("aria-invalid", "true");
@@ -91,7 +93,8 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
     expect(input.clientRequestId).toMatch(
       /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
     );
-    await expect(stageLabel(page)).toHaveText("En diagnóstico · Por confirmar");
+    await expect(stageLabel(page)).toHaveText("En diagnóstico");
+    await expect(page.getByText("Por confirmar", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Guardando…" })).toBeDisabled();
     await expect(history(page)).toHaveCount(1);
     expect(calls).toBe(1);
@@ -101,7 +104,7 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
 
   await expect(page.getByRole("alert")).toContainText("No se guardó el cambio");
   await expect(stageLabel(page)).toHaveText("Recibido");
-  await expect(page.getByRole("radio", { name: "Recibido" })).toBeChecked();
+  await expect(page.getByLabel("Etapa de la orden")).toHaveValue("received");
   await expect(stageNote(page)).toHaveValue("Revisar el adaptador.");
   const before = await readOrder(page, order.id);
   expect(before.status).toBe(order.status);
@@ -109,7 +112,7 @@ test("stages optimistically, rolls back after the local 500, and saves once on r
   expect(before.statusHistory).toEqual(order.statusHistory);
 
   await page.unroute(endpoint);
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(page.getByRole("status")).toContainText("Cambios guardados");
   await expect(history(page).filter({ hasText: "Revisar el adaptador." })).toHaveCount(1);
@@ -141,7 +144,7 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
     ).status(),
   ).toBe(200);
 
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await stageNote(page).fill("Nota de esta pestaña.");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(page.getByRole("alert")).toContainText("La orden cambió en otra sesión");
@@ -149,7 +152,7 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
   await expect(history(page).filter({ hasText: "Cambio de otra pestaña." })).toHaveCount(1);
   await expect(stageNote(page)).toHaveValue("Nota de esta pestaña.");
 
-  // Present a stale approval in the browser. The unchanged SQLite order still requires approval.
+  // Present a stale approval in the browser. The unchanged D1 order still requires approval.
   await page.route(detailEndpoint, async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -158,7 +161,7 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
     });
   });
   await page.reload();
-  await page.getByRole("radio", { name: "En reparación" }).check();
+  await page.getByLabel("Etapa de la orden").selectOption("in_repair");
   await stageNote(page).fill("No debe guardarse hasta aprobación.");
   const denial = page.waitForResponse(`**${patchPath}`);
   await page.getByRole("button", { name: "Guardar cambio" }).click();
@@ -166,7 +169,9 @@ test("uses the server version on conflict and obeys the approval gate on a zero 
   expect(rejected.status()).toBe(409);
   expect((await rejected.json()).code).toBe("BUDGET_APPROVAL_REQUIRED");
   await expect(page.getByRole("alert")).toContainText("requiere aprobación");
-  await expect(page.getByRole("radio", { name: "En reparación" })).toBeDisabled();
+  await expect(
+    page.getByLabel("Etapa de la orden").getByRole("option", { name: "En reparación" }),
+  ).toBeDisabled();
   await expect(stageLabel(page)).toHaveText("Esperando aprobación");
   await expect(stageNote(page)).toHaveValue("No debe guardarse hasta aprobación.");
   const after = await readOrder(page, order.id);
@@ -200,8 +205,8 @@ test("recovers a lost response without persisting or replacing its note", async 
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: /Abrir orden/ }).click();
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByRole("button", { name: /Ver detalle/ }).click();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await stageNote(page).fill("Nota única después de un corte.");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
@@ -213,8 +218,8 @@ test("recovers a lost response without persisting or replacing its note", async 
   const { note: originalNote, ...metadata } = firstAttempt;
   expect(originalNote).toBe("Nota única después de un corte.");
   expect(await storedStageAttempts(page)).toEqual([{ ...metadata, hasNote: true }]);
-  await page.getByRole("button", { name: "Volver al listado" }).click();
-  await page.getByRole("button", { name: /Abrir orden/ }).click();
+  await page.getByRole("button", { name: "Volver a órdenes" }).click();
+  await page.getByRole("button", { name: /Ver detalle/ }).click();
   // A tab opened with the previous version is upgraded without restoring the legacy note.
   await page.evaluate((legacy) => {
     const key = Object.keys(sessionStorage).find((entry) =>
@@ -262,7 +267,7 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
   );
 
   await page.goto(`/ordenes/${order.id}`);
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   await stageNote(page).fill("Nota privada del primer taller.");
   await page.getByRole("button", { name: "Guardar cambio" }).click();
   await expect(page.getByRole("alert")).toContainText("No pudimos confirmar");
@@ -279,7 +284,7 @@ test("an unchanged GET after a generic 500 keeps the same attempt after 401 and 
   const expired = page.waitForResponse(endpoint);
   await page.getByRole("button", { name: "Reenviar el mismo cambio" }).click();
   expect((await expired).status()).toBe(401);
-  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar al panel" })).toBeVisible();
   await expect(stageNote(page)).toHaveCount(0);
   expect(await storedStageAttempts(page)).toEqual([
     {
@@ -330,7 +335,7 @@ test("keeps only A's attempt when PATCH returns 404 after another tab signs in a
 }) => {
   const orderA = await createOrder(page, "stage-switch-a");
   await page.goto(`/ordenes/${orderA.id}?q=privado&page=2`);
-  await page.getByRole("radio", { name: "En diagnóstico" }).check();
+  await page.getByLabel("Etapa de la orden").selectOption("diagnosing");
   const note = "Nota del taller A que no salió de memoria.";
   await stageNote(page).fill(note);
 
@@ -343,7 +348,7 @@ test("keeps only A's attempt when PATCH returns 404 after another tab signs in a
   await expect(page.getByRole("alert").filter({ hasText: "Cambió el taller" })).toBeFocused();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Entrar al panel" })).toHaveCount(0);
   await expect(stageNote(page)).toHaveCount(0);
   expect((await readOrder(other, orderB.id)).statusHistory).toEqual(orderB.statusHistory);
   expect(await storedStageAttempts(page)).toEqual([
@@ -358,6 +363,6 @@ test("keeps only A's attempt when PATCH returns 404 after another tab signs in a
     expect.stringMatching(new RegExp(`^roda:pending-order-stage:.*:${orderA.id}$`)),
   );
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  await expect(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar al panel" })).toBeVisible();
   expect(JSON.stringify(await storedStageAttempts(page))).not.toContain(note);
 });

@@ -7,8 +7,8 @@ test("switches from Entrar to Crear cuenta via keyboard, registers a workshop, s
 }) => {
   await page.goto("/");
 
-  const loginButton = page.getByRole("button", { name: "Entrar" });
-  const registerModeButton = page.getByRole("button", { name: "Crear cuenta" });
+  const loginButton = page.getByRole("button", { name: "Entrar", exact: true });
+  const registerModeButton = page.getByRole("button", { name: "Crear cuenta", exact: true });
   await expect(loginButton).toHaveAttribute("aria-pressed", "true");
   await expect(registerModeButton).toHaveAttribute("aria-pressed", "false");
 
@@ -34,20 +34,20 @@ test("switches from Entrar to Crear cuenta via keyboard, registers a workshop, s
 
   const origin = baseURL ?? new URL(page.url()).origin;
   const cookies = await context.cookies(origin);
-  const sessionCookie = cookies.find((cookie) => cookie.name === "roda_session");
+  const sessionCookie = cookies.find((cookie) => cookie.name === "ordentaller_session");
   expect(sessionCookie).toBeDefined();
   expect(sessionCookie?.httpOnly).toBe(true);
   expect(sessionCookie?.sameSite).toBe("Lax");
 
   await page.reload();
 
-  await expect(page.getByText("Tu taller")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
   await expect(page.getByText("Taller E2E")).toBeVisible();
   await expect(page.getByLabel("Nombre del taller")).toHaveCount(0);
 
   const cookiesAfterReload = await context.cookies(origin);
   const sessionCookieAfterReload = cookiesAfterReload.find(
-    (cookie) => cookie.name === "roda_session",
+    (cookie) => cookie.name === "ordentaller_session",
   );
   expect(sessionCookieAfterReload?.value).toBe(sessionCookie?.value);
 });
