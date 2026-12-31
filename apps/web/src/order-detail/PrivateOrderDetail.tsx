@@ -7,6 +7,7 @@ import { OrderDetailWithStage } from "./OrderDetailWithStage";
 interface PrivateOrderDetailProps {
   orderId: OrderDetail["id"];
   workshopId: string;
+  suppressFocus: boolean;
   onBack: () => void;
   onSessionExpired: () => void;
   onWorkshopChanged: (workshop: WorkshopPublicDTO) => void;
@@ -15,6 +16,7 @@ interface PrivateOrderDetailProps {
 export function PrivateOrderDetail({
   orderId,
   workshopId,
+  suppressFocus,
   onBack,
   onSessionExpired,
   onWorkshopChanged,
@@ -53,6 +55,7 @@ export function PrivateOrderDetail({
       <OrderDetailWithStage
         initialOrder={result.order}
         workshopId={workshopId}
+        suppressFocus={suppressFocus}
         onBack={onBack}
         onSessionExpired={onSessionExpired}
         onWorkshopChanged={onWorkshopChanged}
@@ -60,5 +63,5 @@ export function PrivateOrderDetail({
       />
     );
   }
-  return <OrderDetailView result={result} onBack={onBack} />;
+  return <OrderDetailView result={result} onBack={onBack} suppressFocus={suppressFocus} />;
 }

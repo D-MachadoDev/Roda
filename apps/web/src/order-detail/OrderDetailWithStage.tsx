@@ -7,6 +7,9 @@ import {
 } from "@roda/shared";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchCurrentWorkshop, updateOrderStatus } from "../lib/api";
+import { PhotoEditor, Share } from "../Photos";
+import { CustomerEmailEditor } from "./CustomerEmailEditor";
+import { OrderBudgetEditor } from "./OrderBudgetEditor";
 import { OrderDetailView } from "./OrderDetailView";
 import { OrderStage, type StageFeedback } from "./OrderStage";
 import {
@@ -21,6 +24,7 @@ import {
 interface Props {
   initialOrder: OrderDetail;
   workshopId: string;
+  suppressFocus: boolean;
   onBack: () => void;
   onSessionExpired: () => void;
   onWorkshopChanged: (workshop: WorkshopPublicDTO) => void;
@@ -39,6 +43,7 @@ function isVersionedOrder(
 export function OrderDetailWithStage({
   initialOrder,
   workshopId,
+  suppressFocus,
   onBack,
   onSessionExpired,
   onWorkshopChanged,
@@ -155,6 +160,9 @@ export function OrderDetailWithStage({
           (!retry || current.version > snapshot.expectedVersion)
         ) {
           resolveAttempt(current, "conflict");
+        } else if (failure.code === "BUDGET_REVISION_PENDING" && !retry) {
+          resolveAttempt(current, "rollback");
+          setError(failure.message);
         } else if (failure.code === "BUDGET_APPROVAL_REQUIRED") {
           if (retry) {
             setOrder(current);
@@ -248,9 +256,53 @@ export function OrderDetailWithStage({
     <OrderDetailView
       result={{ kind: "success", order }}
       onBack={onBack}
+      suppressFocus={suppressFocus}
       provisionalStatus={feedback === "saving" ? attempt?.status : undefined}
+      renderCustomerEmail={(confirmed) => (
+        <CustomerEmailEditor
+          order={confirmed}
+          locked={suppressFocus || Boolean(attempt || blocked)}
+          onExpired={onSessionExpired}
+          onChange={(next) =>
+            setOrder((previous) =>
+              (next.version ?? 0) >= (previous.version ?? 0) ? next : previous,
+            )
+          }
+        />
+      )}
+      renderBudget={(confirmed) => (
+        <OrderBudgetEditor
+          order={confirmed}
+          locked={suppressFocus || Boolean(attempt || blocked)}
+          onExpired={onSessionExpired}
+          onChange={(next) =>
+            setOrder((previous) =>
+              (next.version ?? 0) >= (previous.version ?? 0) ? next : previous,
+            )
+          }
+        />
+      )}
+      renderPhotos={(confirmed) => (
+        <PhotoEditor
+          order={confirmed}
+          workshopId={workshopId}
+          onExpired={() => {
+            if (mounted.current) onSessionExpired();
+          }}
+          onRemove={(photoId) =>
+            setOrder((previous) => ({
+              ...previous,
+              photos: previous.photos.filter((photo) => photo.id !== photoId),
+            }))
+          }
+          onRefresh={(next) =>
+            setOrder((prev) => ((next.version ?? 0) >= (prev.version ?? 0) ? next : prev))
+          }
+        />
+      )}
       renderStage={(confirmed) => (
         <>
+          <Share token={confirmed.publicToken} privateView />
           {error && (
             <p role="alert" className="error">
               {error}

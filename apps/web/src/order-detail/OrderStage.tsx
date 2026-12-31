@@ -6,7 +6,6 @@ import {
   type OrderStatus,
 } from "@roda/shared";
 import { useId, useLayoutEffect, useRef } from "react";
-import "./order-stage.css";
 
 export type StageFeedback =
   | "idle"
@@ -30,12 +29,6 @@ export interface OrderStageProps {
   locked?: boolean;
   recoveringNote?: boolean;
 }
-
-const dateFormat = new Intl.DateTimeFormat("es-CO", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "America/Bogota",
-});
 
 export function OrderStage({
   order,
@@ -87,9 +80,10 @@ export function OrderStage({
   }, [feedback, noteError]);
   return (
     <>
-      <section className="roda-stage">
-        <h2>Cambiar etapa</h2>
+      <section className="ot-sheet space-y-3">
+        <h2 className="ot-section-title">Actualizar estado</h2>
         <form
+          className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
             if (!disabled) onSave();
@@ -99,19 +93,28 @@ export function OrderStage({
             disabled={saving || locked}
             aria-describedby={approved ? undefined : `${id}-gate`}
           >
-            <legend>Etapa de la orden</legend>
-            {ORDER_STATUSES.map((status) => (
-              <label key={status}>
-                <input
-                  type="radio"
-                  name={id}
-                  checked={selected === status}
-                  disabled={!approved && isBudgetGatedStatus(status)}
-                  onChange={() => onSelect(status)}
-                />
-                {ORDER_STATUS_LABELS[status]}
-              </label>
-            ))}
+            <label className="field">
+              Etapa de la orden
+              <select
+                value={selected}
+                onChange={(event) => {
+                  const status = ORDER_STATUSES.find(
+                    (option) => option === event.currentTarget.value,
+                  );
+                  if (status) onSelect(status);
+                }}
+              >
+                {ORDER_STATUSES.map((status) => (
+                  <option
+                    key={status}
+                    value={status}
+                    disabled={!approved && isBudgetGatedStatus(status)}
+                  >
+                    {ORDER_STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </fieldset>
           {!approved && (
             <p id={`${id}-gate`}>
@@ -158,26 +161,6 @@ export function OrderStage({
             </button>
           )}
         </form>
-      </section>
-      <section className="roda-history">
-        <h2>Historial de etapas</h2>
-        {!order.statusHistory.length ? (
-          <p>No hay cambios registrados.</p>
-        ) : (
-          <ol>
-            {order.statusHistory.map((event) => (
-              <li key={event.id}>
-                <div>
-                  <strong>{ORDER_STATUS_LABELS[event.status]}</strong>
-                  {event.note && <p>{event.note}</p>}
-                </div>
-                <time dateTime={event.createdAt}>
-                  {dateFormat.format(new Date(event.createdAt))}
-                </time>
-              </li>
-            ))}
-          </ol>
-        )}
       </section>
     </>
   );

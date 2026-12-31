@@ -35,7 +35,7 @@ function isErrorPayload(
   return typeof value === "object" && value !== null;
 }
 
-async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -46,7 +46,8 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     response = await fetch(path, {
       ...init,
       headers,
-      credentials: "include",
+      cache: "no-store",
+      credentials: init.credentials ?? "include",
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -179,6 +180,17 @@ export async function getOrderDetail(
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+export async function deleteOrderPhoto(orderId: string, workshopId: string, photoId: string) {
+  await apiRequest<null>(
+    `/api/orders/${encodeURIComponent(orderId)}/photos/${encodeURIComponent(photoId)}`,
+    {
+      method: "DELETE",
+      headers: { "X-Expected-Workshop-Id": workshopId },
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
 }
 
 export async function updateOrderStatus(
