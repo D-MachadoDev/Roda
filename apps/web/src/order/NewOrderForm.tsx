@@ -1,6 +1,7 @@
 import type { BudgetItemInput, CreateOrderParsed, FormattedValidationError } from "@roda/shared";
 import { useId, useLayoutEffect, useRef } from "react";
-import "./new-order.css";
+import { PlateTag } from "../components/PlateTag";
+import { type IntakePhoto, IntakePhotos } from "./IntakePhotos";
 
 type Field = Exclude<keyof CreateOrderParsed, "budgetItems">;
 export type OrderLine = Record<keyof BudgetItemInput, string> & { id: string };
@@ -21,6 +22,8 @@ export interface NewOrderFormProps {
   onAdd: () => void;
   onRemove: (id: string) => void;
   onSave: () => void;
+  photos: readonly IntakePhoto[];
+  onPhotos: (photos: readonly IntakePhoto[]) => void;
 }
 
 const pesos = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
@@ -55,7 +58,7 @@ export function NewOrderForm(props: NewOrderFormProps) {
     label: string,
     value: string,
     change: (value: string) => void,
-    type: "text" | "tel" | "numeric" | "area" = "text",
+    type: "text" | "tel" | "email" | "numeric" | "area" = "text",
   ) {
     const id = `${prefix}-${name}`;
     const issue = error?.fieldErrors[name];
@@ -63,22 +66,32 @@ export function NewOrderForm(props: NewOrderFormProps) {
       name,
       id,
       value,
-      required: name !== "plateOrSerial",
+      required: name !== "plateOrSerial" && name !== "customerEmail",
       "aria-invalid": Boolean(issue),
-      "aria-describedby": issue ? `${id}-error` : undefined,
+      "aria-describedby":
+        [issue ? `${id}-error` : "", name === "plateOrSerial" ? `${id}-hint` : ""]
+          .filter(Boolean)
+          .join(" ") || undefined,
     };
     return (
-      <div className="field">
+      <div className={`field ${type === "area" ? "sm:col-span-2" : ""}`}>
         <label htmlFor={id}>{label}</label>
         {type === "area" ? (
           <textarea {...control} rows={3} onChange={(e) => change(e.currentTarget.value)} />
         ) : (
           <input
             {...control}
-            type={type === "tel" ? "tel" : "text"}
+            type={type === "numeric" ? "text" : type}
+            autoComplete={type === "email" ? "email" : undefined}
+            placeholder={name === "plateOrSerial" ? "Ej: ABC-123 o SIM-12A" : undefined}
             inputMode={type === "numeric" ? "numeric" : undefined}
             onChange={(e) => change(e.currentTarget.value)}
           />
+        )}
+        {name === "plateOrSerial" && (
+          <small id={`${id}-hint`}>
+            Si el equipo no tiene placa, puedes usar su número de serie.
+          </small>
         )}
         {issue && (
           <p className="error" id={`${id}-error`}>
@@ -89,13 +102,13 @@ export function NewOrderForm(props: NewOrderFormProps) {
     );
   }
 
-  function detail(name: Field, label: string, type?: "tel" | "area") {
+  function detail(name: Field, label: string, type?: "tel" | "email" | "area") {
     return field(name, label, draft[name], (value) => props.onField(name, value), type);
   }
 
   return (
     <form
-      className="roda-order"
+      className="space-y-5"
       ref={form}
       noValidate
       method="post"
@@ -104,68 +117,111 @@ export function NewOrderForm(props: NewOrderFormProps) {
         if (!locked && rows.length) props.onSave();
       }}
     >
-      <fieldset disabled={locked} className="order-details">
-        <legend>Cliente</legend>
-        {detail("customerName", "Nombre del cliente")}
-        {detail("customerPhone", "Celular del cliente", "tel")}
-      </fieldset>
-      <fieldset disabled={locked} className="order-details">
-        <legend>Ingreso al taller</legend>
-        {detail("equipmentLabel", "Equipo o vehículo")}
-        {detail("plateOrSerial", "Placa o serial (opcional)")}
-        {detail("problemDescription", "Problema reportado", "area")}
-      </fieldset>
-      <fieldset disabled={locked} className="order-budget">
-        <legend>Presupuesto inicial</legend>
-        <p>Usa pesos enteros. Si un concepto no tiene costo, escribe 0 en el precio.</p>
-        {rows.map((row, index) => {
-          const line = (key: keyof BudgetItemInput, label: string) =>
-            field(
-              `budgetItems.${index}.${key}`,
-              label,
-              row[key],
-              (value) => props.onLine(row.id, key, value),
-              key === "description" ? "text" : "numeric",
-            );
-          return (
-            <fieldset key={row.id} className="order-line">
-              <legend>Concepto {index + 1}</legend>
-              {line("description", "Descripción")}
-              {line("quantity", "Cantidad")}
-              {line("unitPriceCop", "Precio unitario (COP)")}
-              {rows.length > 1 && (
-                <button
-                  type="button"
-                  className="order-remove"
-                  aria-label={`Quitar concepto ${index + 1}`}
-                  onClick={() => {
-                    focusAfterEdit.current = Math.min(index, rows.length - 2);
-                    props.onRemove(row.id);
-                  }}
-                >
-                  Quitar
-                </button>
+      <fieldset disabled={locked} className="space-y-5">
+        <section className="ot-sheet ot-intake-section">
+          <div className="flex items-start gap-3">
+            <span className="ot-intake-num" aria-hidden="true">
+              01
+            </span>
+            <div className="min-w-0">
+              <h2 className="ot-section-title">Datos del cliente y equipo</h2>
+              <p className="mt-0.5 text-[13px] text-ot-muted">
+                Usa el teléfono para compartir el enlace por WhatsApp y el correo para enviar
+                códigos de aprobación. Estos datos son privados.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid items-start gap-4 sm:grid-cols-2">
+            {detail("customerName", "Nombre del cliente")}
+            {detail("customerPhone", "Teléfono / WhatsApp del cliente", "tel")}
+            {detail("equipmentLabel", "Equipo o vehículo")}
+            <div className="space-y-2">
+              {detail("plateOrSerial", "Placa o serial (opcional)")}
+              {draft.plateOrSerial.trim() && (
+                <PlateTag value={draft.plateOrSerial} equipmentLabel={draft.equipmentLabel} />
               )}
-            </fieldset>
-          );
-        })}
-        <button
-          className="order-add"
-          type="button"
-          onClick={() => {
-            focusAfterEdit.current = rows.length;
-            props.onAdd();
-          }}
-        >
-          Agregar concepto
-        </button>
+            </div>
+            {detail("customerEmail", "Correo del cliente (opcional)", "email")}
+            {detail("problemDescription", "Problema reportado", "area")}
+          </div>
+        </section>
+        <IntakePhotos photos={props.photos} onChange={props.onPhotos} />
+        <section className="ot-sheet ot-intake-section space-y-3">
+          <div className="flex items-start gap-3">
+            <span className="ot-intake-num" aria-hidden="true">
+              03
+            </span>
+            <div className="min-w-0">
+              <h2 className="ot-section-title">Presupuesto inicial</h2>
+              <p className="mt-0.5 text-[13px] text-ot-muted">
+                Agrega repuestos o mano de obra en pesos colombianos (COP). Si un concepto no tiene
+                costo, escribe 0 en el precio.
+              </p>
+            </div>
+          </div>
+          {rows.map((row, index) => {
+            const line = (key: keyof BudgetItemInput, label: string) =>
+              field(
+                `budgetItems.${index}.${key}`,
+                label,
+                row[key],
+                (value) => props.onLine(row.id, key, value),
+                key === "description" ? "text" : "numeric",
+              );
+            return (
+              <fieldset
+                key={row.id}
+                aria-labelledby={`budget-line-${row.id}`}
+                className="grid min-w-0 gap-3 rounded-md border border-ot-rule bg-ot-ground p-3 sm:grid-cols-3"
+              >
+                <p
+                  className="ot-budget-line-title text-sm font-semibold"
+                  id={`budget-line-${row.id}`}
+                >
+                  Concepto {index + 1}
+                </p>
+                {line("description", "Descripción")}
+                {line("quantity", "Cantidad")}
+                {line("unitPriceCop", "Precio unitario (COP)")}
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    className="order-remove"
+                    aria-label={`Quitar concepto ${index + 1}`}
+                    onClick={() => {
+                      focusAfterEdit.current = Math.min(index, rows.length - 2);
+                      props.onRemove(row.id);
+                    }}
+                  >
+                    Quitar
+                  </button>
+                )}
+              </fieldset>
+            );
+          })}
+          <button
+            className="ot-btn min-h-11 rounded-md border border-ot-control bg-ot-tint px-3.5 py-2 text-[14px] font-semibold text-ot-link hover:bg-ot-paper"
+            type="button"
+            onClick={() => {
+              focusAfterEdit.current = rows.length;
+              props.onAdd();
+            }}
+          >
+            Agregar concepto
+          </button>
+          <div
+            className="ot-form-footer mt-4 flex flex-wrap items-center justify-between gap-2 ot-tabular"
+            role="status"
+          >
+            <span>Total estimado</span>
+            <strong>
+              {!rows.length || totalCop === null
+                ? "Por calcular"
+                : `$ ${pesos.format(totalCop)} COP`}
+            </strong>
+          </div>
+        </section>
       </fieldset>
-      <div className="order-summary" role="status">
-        <span>Total estimado</span>
-        <strong>
-          {!rows.length || totalCop === null ? "Por calcular" : `$ ${pesos.format(totalCop)} COP`}
-        </strong>
-      </div>
       {error && (
         <p className="error" role="alert" tabIndex={-1} ref={feedback}>
           {error.fieldErrors.budgetItems ??
@@ -196,7 +252,11 @@ export function NewOrderForm(props: NewOrderFormProps) {
           <span className="sr-only" role="status">
             {locked ? "Guardando orden…" : ""}
           </span>
-          <button type="submit" disabled={locked || !rows.length}>
+          <button
+            type="submit"
+            className="ot-btn min-h-12 rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
+            disabled={locked || !rows.length}
+          >
             {locked ? "Guardando orden…" : "Crear orden"}
           </button>
         </>
