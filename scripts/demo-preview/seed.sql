@@ -53,3 +53,13 @@ VALUES (
   'image/png', 'Disco delantero (imagen de demostración)', '2026-12-29T16:05:00.000Z', 1
 )
 ON CONFLICT(id) DO NOTHING;
+
+-- A historical email-only account to exercise the existing link-login contract.
+INSERT INTO workshops (
+  id, workshop_name, email, password_hash, created_at, auth_provider, onboarding_completed_at
+)
+VALUES (
+  'roda-demo-email-workshop', 'Taller de enlace Roda', 'enlace@roda.example.test', '!magic',
+  '2026-12-28T13:00:00.000Z', 'email', '2026-12-28T13:00:00.000Z'
+)
+ON CONFLICT DO NOTHING;

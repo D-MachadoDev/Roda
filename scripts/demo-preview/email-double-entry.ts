@@ -1,7 +1,8 @@
 import { type Env, isDemoLoginEnabled } from "../../apps/worker/src/env.js";
 import { errorResponse } from "../../apps/worker/src/http.js";
 import { createWorker } from "../../apps/worker/src/index.js";
-import { readLocalBudgetEmail } from "./local-budget-email.js";
+import { captureAuthEmail } from "./local-auth-email.js";
+import { readBudgetCode, readLocalEmail } from "./local-budget-email.js";
 
 const DEMO_WORKSHOP_ID = "roda-demo-workshop";
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/;
@@ -14,23 +15,32 @@ interface CapturedCode {
 }
 
 const captured: CapturedCode[] = [];
-const localDoubleFetch: typeof fetch = async (input, init) => {
-  const message = readLocalBudgetEmail(input, init);
-  if (message) {
-    if (captured.length >= MAX_CAPTURED) captured.shift();
-    const { orderId, code } = message;
-    captured.push({ orderId, code, createdAt: new Date().toISOString() });
-  }
-  return Response.json({ id: "local-email" });
-};
+function demoWorker(env: Env) {
+  return createWorker(async (input, init) => {
+    const email = readLocalEmail(input, init);
+    const message = readBudgetCode(email);
+    if (message) {
+      if (captured.length >= MAX_CAPTURED) captured.shift();
+      const { orderId, code } = message;
+      captured.push({ orderId, code, createdAt: new Date().toISOString() });
+    } else if (!(await captureAuthEmail(env, email))) {
+      return Response.json({}, { status: 422 });
+    }
+    return Response.json({ id: "local-email" });
+  });
+}
 
-const worker = createWorker(localDoubleFetch);
+const withoutEmail = createWorker(async () => new Response(null, { status: 503 }));
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (!isDemoLoginEnabled(env, url)) {
-      return worker.fetch(request, { ...env, RESEND_API_KEY: undefined, EMAIL_FROM: undefined });
+      return withoutEmail.fetch(request, {
+        ...env,
+        RESEND_API_KEY: undefined,
+        EMAIL_FROM: undefined,
+      });
     }
 
     if (url.pathname === "/api/demo-email/messages" && request.method === "GET") {
@@ -50,7 +60,7 @@ export default {
       );
     }
 
-    return worker.fetch(request, {
+    return demoWorker(env).fetch(request, {
       ...env,
       RESEND_API_KEY: "local-demo",
       EMAIL_FROM: "Roda <correo@roda.example.test>",
