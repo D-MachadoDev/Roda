@@ -14,7 +14,7 @@ Quedan fuera pagos, facturación, inventario, agenda, envío automático por Wha
 
 ## Servidor Node local
 
-Con dependencias ya preparadas, Node **26.15.0** y pnpm **12.6.0**:
+Con dependencias ya preparadas, Node **26.15.0** y pnpm **12.10.0**:
 
 ```sh
 pnpm start:node
@@ -45,7 +45,7 @@ La demo crea un directorio temporal nuevo cada vez y lo elimina al terminar norm
 
 ## Arranque local disponible: Worker
 
-Requisitos del entorno probado: Node `26.15.0`, pnpm `12.6.0`, Wrangler `4.171.0` disponible en `PATH` y dependencias del proyecto preparadas. El manifiesto admite otras versiones de Node, pero no se probaron todas. Wrangler no está declarado como dependencia raíz: si falta el comando, el arranque se detiene. No se ha reproducido una instalación desde cero en otro equipo.
+Requisitos del entorno local: Node `26.15.0`, pnpm `12.10.0`, Wrangler `4.171.0` disponible en `PATH` y dependencias del proyecto preparadas. El manifiesto admite otras versiones de Node, pero no se probaron todas. Wrangler no está declarado como dependencia raíz: si falta el comando, el arranque se detiene. No se ha reproducido una instalación desde cero en otro equipo.
 
 ```sh
 pnpm install --frozen-lockfile
