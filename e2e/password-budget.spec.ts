@@ -191,19 +191,21 @@ test("switches views, previews a plate, edits a budget and confirms increases fr
   await expect(table).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("columnheader", { name: "Placa / Serial" })).toBeVisible();
   const viewport = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 820 });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  const scrolling = page.getByRole("region", { name: "Órdenes en tabla" });
-  const firstDataRow = scrolling.getByRole("row").nth(1);
+  const region = page.getByRole("region", { name: "Órdenes en tabla" });
+  const firstDataRow = region.getByRole("row").nth(1);
   await expect
     .poll(() => firstDataRow.evaluate((row) => row.getBoundingClientRect().height))
     .toBeLessThan(160);
-  await scrolling.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(() => scrolling.evaluate((region) => region.scrollLeft)).toBeGreaterThan(0);
-  await scrolling.evaluate((region) => {
-    region.scrollLeft = 0;
-  });
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect.poll(() => region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(firstDataRow.getByRole("rowheader")).toBeVisible();
+  const cells = firstDataRow.getByRole("cell");
+  await expect(cells).toHaveCount(6);
+  for (const cell of await cells.all()) await expect(cell).toBeInViewport();
+  await region.focus();
+  await page.keyboard.press("Tab");
+  await expect(firstDataRow.locator("button:enabled").first()).toBeFocused();
   if (viewport) await page.setViewportSize(viewport);
   await capture(page, "tabla");
   await page.reload();

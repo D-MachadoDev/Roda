@@ -49,6 +49,7 @@ import {
   type OrderLine,
   type OrderState,
 } from "./order/NewOrderForm";
+import { OrderDetailView } from "./order-detail/OrderDetailView";
 import { PrivateOrderDetail } from "./order-detail/PrivateOrderDetail";
 import { stripLegacyStageNotes } from "./order-detail/stage-attempt";
 import { useOrderDetailRoute } from "./order-detail/use-order-detail-route";
@@ -251,6 +252,7 @@ function WorkshopAccess() {
     : registering
       ? "Registrando taller…"
       : "Entrando…";
+  const retryAccess = useRef(false);
   const feedback = useRef<HTMLParagraphElement>(null);
   const newOrderHeadingRef = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -321,6 +323,10 @@ function WorkshopAccess() {
     if (view.state === "newOrder") {
       newOrderHeadingRef.current?.focus();
       return;
+    }
+    if (view.state === "ready" && retryAccess.current) {
+      retryAccess.current = false;
+      form.current?.querySelector("input")?.focus({ preventScroll: true });
     }
     if (view.state === "signedOut" || view.state === "accessChanged")
       form.current?.querySelector("input")?.focus();
@@ -1016,6 +1022,18 @@ function WorkshopAccess() {
     );
   }
 
+  if (orderId && view.state === "loading") {
+    return (
+      <AppLayout page="detail" onList={backToList}>
+        <OrderDetailView
+          result={{ kind: "loading", checkingSession: true }}
+          onBack={backToList}
+          suppressFocus
+        />
+      </AppLayout>
+    );
+  }
+
   if (orderId && workshopId) {
     const leaving = view.state === "leaving";
     return (
@@ -1089,7 +1107,6 @@ function WorkshopAccess() {
               : "access"
       }
       onList={isNewOrder && orderLocked ? undefined : returnToList}
-      onCreate={create}
       identity={identity}
       email={"workshop" in view ? view.workshop.email : undefined}
       logout={logout}
@@ -1098,6 +1115,9 @@ function WorkshopAccess() {
       {isNewOrder && (
         <header className="ot-operating-head mx-auto mb-5 flex max-w-5xl flex-wrap items-end justify-between gap-3">
           <div>
+            <h1 className="ot-page-title" ref={newOrderHeadingRef} tabIndex={-1}>
+              Nueva orden de reparación
+            </h1>
             <button
               type="button"
               className="ot-back text-sm font-medium"
@@ -1106,9 +1126,6 @@ function WorkshopAccess() {
             >
               ← Volver a órdenes
             </button>
-            <h1 className="ot-page-title mt-1.5" ref={newOrderHeadingRef} tabIndex={-1}>
-              Nueva orden de reparación
-            </h1>
             <p className="mt-1 max-w-2xl text-[14px] text-ot-muted">
               {getWorkshopVocabulary().intakeSubtitle}
             </p>
@@ -1159,25 +1176,54 @@ function WorkshopAccess() {
             }}
           />
           {canResendPending && (
-            <button type="button" onClick={() => void resendPendingOrder(view.workshop)}>
+            <button
+              type="button"
+              className="ot-btn ot-secondary-action"
+              onClick={() => void resendPendingOrder(view.workshop)}
+            >
               Reenviar mismo intento
             </button>
           )}
         </div>
       ) : view.state === "loading" || view.state === "sessionChanging" ? (
-        <RodaAccess modes={null} form={<p role="status">Verificando sesión…</p>} />
+        <RodaAccess
+          modes={null}
+          form={
+            <>
+              <p role="status">Verificando sesión…</p>
+              <div className="ot-access-loading" aria-hidden="true">
+                <span className="ot-ghost-tabs" />
+                <span className="ot-ghost-input" />
+                <span className="ot-ghost-input" />
+                <span />
+                <span className="ot-ghost-tabs" />
+                <div className="ot-ghost-support">
+                  <i />
+                  <div className="ot-ghost-links">
+                    <i />
+                    <i />
+                  </div>
+                </div>
+              </div>
+            </>
+          }
+        />
       ) : view.state === "unavailable" ? (
         <RodaAccess
           modes={null}
           form={
             <>
               <p role="alert" className="error" ref={feedback} tabIndex={-1}>
-                No pudimos verificar tu sesión.
+                No pudimos verificar tu sesión. Revisa tu conexión y reintenta antes de ingresar tus
+                datos.
               </p>
               <button
-                className="ot-btn ot-secondary-action mt-3"
+                className="ot-btn ot-secondary-action ot-retry mt-3"
                 type="button"
-                onClick={() => setView({ state: "loading" })}
+                onClick={() => {
+                  retryAccess.current = true;
+                  setView({ state: "loading" });
+                }}
               >
                 Reintentar
               </button>
@@ -1201,17 +1247,36 @@ function WorkshopAccess() {
               <>
                 El intento anterior ya estaba registrado como orden <strong>{view.order.id}</strong>{" "}
                 para <strong>{view.order.customerName}</strong> (total estimado:{" "}
-                <strong>{formatBudgetAmount(view.order.budgetTotalCop)}</strong>). No se aplicaron
-                tus cambios nuevos.
+                <strong>
+                  {view.order.budgetItems.length
+                    ? formatBudgetAmount(view.order.budgetTotalCop)
+                    : "Sin presupuesto todavía"}
+                </strong>
+                ). No se aplicaron tus cambios nuevos.
               </>
             ) : (
               <>
-                Orden <strong>{view.order.id}</strong> registrada para{" "}
-                <strong>{view.order.customerName}</strong>. Total estimado:{" "}
-                <strong>{formatBudgetAmount(view.order.budgetTotalCop)}</strong>.
+                Orden <strong className="ot-ident">{view.order.id}</strong> registrada para{" "}
+                <strong>{view.order.customerName}</strong>.
+                <span className="ot-saved-line">
+                  Equipo <strong>{view.order.equipmentLabel}</strong>
+                </span>
+                <span className="ot-saved-line">
+                  Total estimado{" "}
+                  <strong>
+                    {view.order.budgetItems.length
+                      ? formatBudgetAmount(view.order.budgetTotalCop)
+                      : "Sin presupuesto todavía"}
+                  </strong>
+                </span>
               </>
             )}
           </p>
+          {!view.conflictResolved && (
+            <p className="text-sm text-ot-secondary">
+              Vuelve al taller para abrir la orden y compartir el seguimiento.
+            </p>
+          )}
           {view.photoWarning && (
             <p role="alert" className="error">
               La orden se guardó, pero no pudimos confirmar todas las fotos. Revisa el detalle antes
@@ -1222,12 +1287,16 @@ function WorkshopAccess() {
             <button
               className="ot-btn min-h-11 rounded-md bg-ot-action px-4 py-2 text-[14px] font-extrabold text-ot-on-action hover:bg-ot-action-hover"
               type="button"
+              onClick={returnToList}
+            >
+              Volver al taller
+            </button>
+            <button
+              type="button"
+              className="ot-btn ot-secondary-action"
               onClick={() => openNewOrder(view.workshop)}
             >
               Nueva orden
-            </button>
-            <button type="button" className="ot-btn ot-secondary-action" onClick={returnToList}>
-              Volver al taller
             </button>
           </div>
         </section>
@@ -1292,44 +1361,55 @@ function WorkshopAccess() {
       ) : (
         <RodaAccess
           modes={
-            <fieldset
-              className="access-modes mb-4 grid grid-cols-2 gap-1 rounded-md border border-ot-control bg-ot-surface-alt p-1"
-              disabled={pending}
-              aria-label="Modo de acceso"
-            >
-              <button
-                type="button"
-                className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
-                aria-pressed={!registering}
-                onClick={() => selectMode("login")}
+            byEmail ? null : (
+              <fieldset
+                className="access-modes ot-access-modes grid grid-cols-2 gap-1 rounded-md border border-ot-control bg-ot-surface-alt"
+                disabled={pending}
+                aria-label="Modo de acceso"
               >
-                Entrar
-              </button>
-              <button
-                type="button"
-                className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
-                aria-pressed={registering}
-                onClick={() => selectMode("register")}
-              >
-                Crear cuenta
-              </button>
-            </fieldset>
+                <button
+                  type="button"
+                  className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
+                  aria-pressed={!registering}
+                  onClick={() => selectMode("login")}
+                >
+                  Entrar
+                </button>
+                <button
+                  type="button"
+                  className="ot-btn min-h-11 rounded px-3 py-2 text-[14px] font-bold"
+                  aria-pressed={registering}
+                  onClick={() => selectMode("register")}
+                >
+                  Crear cuenta
+                </button>
+              </fieldset>
+            )
           }
+          description={
+            registering
+              ? "Crea la cuenta de tu taller"
+              : byEmail
+                ? "Recibe un enlace para entrar sin contraseña"
+                : undefined
+          }
+          googleUnavailable={providers !== null && !providers?.google}
           google={
             byEmail ? null : (
               <>
-                <button
-                  type="button"
-                  className="ot-btn flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-ot-control bg-ot-paper px-4 py-2 text-[14.5px] font-bold text-ot-ink hover:bg-ot-surface-alt disabled:opacity-60"
-                  disabled={pending || !providers?.google}
-                  aria-describedby={providers?.google ? undefined : "roda-google-status"}
-                  onClick={enterGoogle}
-                >
-                  <GoogleGlyph /> Continuar con Google
-                </button>
+                {providers?.google && (
+                  <button
+                    type="button"
+                    className="ot-btn flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md border border-ot-control bg-ot-paper px-4 py-2 text-[14.5px] font-bold text-ot-ink hover:bg-ot-surface-alt disabled:opacity-60"
+                    disabled={pending}
+                    onClick={enterGoogle}
+                  >
+                    <GoogleGlyph /> Continuar con Google
+                  </button>
+                )}
                 {!providers?.google && (
                   <small
-                    className="text-[12px] text-ot-muted"
+                    className="ot-access-google-status text-[12px] text-ot-muted"
                     id="roda-google-status"
                     role="status"
                   >
@@ -1343,7 +1423,7 @@ function WorkshopAccess() {
           }
           form={
             <form
-              className="space-y-3.5"
+              className="ot-access-form"
               key={registering ? "register" : "login"}
               ref={form}
               method="post"
@@ -1354,7 +1434,8 @@ function WorkshopAccess() {
               onSubmit={submit}
             >
               <fieldset
-                className="space-y-3.5"
+                className="ot-access-fieldset"
+                hidden={view.state === "emailRequested"}
                 disabled={pending}
                 aria-label={registering ? "Datos del taller" : "Datos de acceso"}
               >
@@ -1365,7 +1446,7 @@ function WorkshopAccess() {
                   .map(({ name, label, type, autoComplete }) => (
                     <div className="field" key={name}>
                       <label
-                        className="mb-1 block text-[14px] font-semibold text-ot-ink"
+                        className="ot-access-label block text-[14px] font-semibold text-ot-ink"
                         htmlFor={name}
                       >
                         {label}
@@ -1393,7 +1474,9 @@ function WorkshopAccess() {
                           {fieldErrors[name]}
                         </p>
                       ) : registering && name === "password" ? (
-                        <p id="hint">De 8 a 128 caracteres.</p>
+                        <p id="hint" className="ot-access-hint">
+                          De 8 a 128 caracteres.
+                        </p>
                       ) : null}
                     </div>
                   ))}
@@ -1404,20 +1487,30 @@ function WorkshopAccess() {
                 </p>
               )}
               {view.state === "emailRequested" && (
-                <p role="status" ref={feedback} tabIndex={-1}>
+                <p className="ot-confirm-note" role="status" ref={feedback} tabIndex={-1}>
                   Si el correo es válido, recibirás un enlace para entrar. Revisa también el correo
                   no deseado.
                 </p>
               )}
               <button
-                className="ot-btn min-h-12 w-full rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
+                onClick={
+                  view.state === "emailRequested"
+                    ? (event) => {
+                        event.preventDefault();
+                        setView({ state: "accessChanged" });
+                      }
+                    : undefined
+                }
+                className="ot-btn ot-access-submit w-full rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
                 type="submit"
                 disabled={pending}
               >
                 {view.state === "pending"
                   ? busyText
                   : byEmail
-                    ? "Enviar enlace a mi correo"
+                    ? view.state === "emailRequested"
+                      ? "Solicitar otro enlace"
+                      : "Enviar enlace a mi correo"
                     : registering
                       ? "Crear cuenta del taller"
                       : "Entrar al panel"}

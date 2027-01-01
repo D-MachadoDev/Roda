@@ -94,7 +94,7 @@ test("Google explains when disabled, invalid or unavailable", async ({ page }) =
     await (await response).finished();
     await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
     await expect(page.getByLabel("Nombre del taller")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Continuar con Google" })).toHaveCount(0);
     await expect(
       page.getByText("Google no está disponible. Usa tu correo y contraseña."),
     ).toBeVisible();

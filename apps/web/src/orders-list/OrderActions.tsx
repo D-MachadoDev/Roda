@@ -205,22 +205,18 @@ export function OrderPrimaryAction({
   action,
   open,
   showDetail = true,
-  showSelectReason = false,
+  showBlockedDetail = true,
 }: {
   action: ReturnType<typeof useOrderAction>;
   open: () => void;
   showDetail?: boolean;
-  showSelectReason?: boolean;
+  showBlockedDetail?: boolean;
 }) {
   const { order, error, isPending, primaryAction, changeOrderStatus, reasonId, focusOrigin } =
     action;
   const blocked =
     primaryAction.kind === "transition" ? stageBlockReason(order, primaryAction.nextStatus) : null;
-  const reason =
-    blocked ??
-    (showSelectReason || order.status === "diagnosing"
-      ? stageBlockReason(order, "delivered")
-      : null);
+  const reason = blocked;
   const share =
     (order.status === "awaiting_approval" && blocked && canShareBudget(order)) ||
     (Boolean(blocked) && order.hasPendingBudgetRevision);
@@ -252,12 +248,18 @@ export function OrderPrimaryAction({
               : "border border-ot-control bg-ot-paper text-ot-ink hover:bg-ot-surface-alt"
           }`}
         >
+          {blocked && (
+            <span aria-hidden="true" className="ot-blocked-label">
+              Bloqueado ·{" "}
+            </span>
+          )}
           {primaryAction.label}
         </button>
       )}
 
       {reason && (
         <p id={reasonId} className="mt-1 text-[13px] text-ot-secondary">
+          {!showDetail && <strong>Bloqueado · </strong>}
           {reason}
         </p>
       )}
@@ -271,12 +273,13 @@ export function OrderPrimaryAction({
           })}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center font-semibold text-ot-link underline"
+          className="ot-share-next inline-flex min-h-11 items-center font-semibold text-ot-link underline"
         >
-          Compartir presupuesto por WhatsApp
+          <span className={showDetail ? undefined : "sr-only"}>Compartir presupuesto por </span>
+          WhatsApp
         </a>
       )}
-      {blocked && !share && (
+      {blocked && !share && showBlockedDetail && (
         <button
           type="button"
           onClick={open}

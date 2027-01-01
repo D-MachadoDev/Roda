@@ -65,7 +65,10 @@ for (const width of [375, 1440]) {
     await email.press("Enter");
     try {
       await expect(page.getByRole("button", { name: "Solicitando enlace…" })).toBeDisabled();
-      await expect(page.getByRole("button", { name: "Crear cuenta", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Crear cuenta", exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Volver a entrar con contraseña" }),
+      ).toBeDisabled();
     } finally {
       release();
     }
@@ -85,6 +88,9 @@ for (const width of [375, 1440]) {
         path: `${process.env.RODA_EMAIL_PROOF}/email-${width}.png`,
         fullPage: true,
       });
+    await expect(email).toBeHidden();
+    await page.getByRole("button", { name: "Solicitar otro enlace" }).press("Enter");
+    await expect(email).toBeFocused();
     await email.fill("other@example.test");
     await expect(notice).toHaveCount(0);
     await page.getByRole("button", { name: "Volver a entrar con contraseña" }).click();

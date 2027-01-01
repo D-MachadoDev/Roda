@@ -84,7 +84,7 @@ export function CompleteProfilePage({
   return (
     <div className="flex min-h-svh flex-col bg-ot-ground px-4 py-6 text-ot-ink sm:px-6 sm:py-10">
       <main className="mx-auto my-auto w-full max-w-md">
-        <section className="ot-sheet">
+        <section className="ot-sheet ot-profile-sheet">
           <div className="mb-4 flex items-center gap-3 border-b border-ot-rule-soft pb-3">
             <BrandMark size={36} />
             <div>
@@ -92,7 +92,7 @@ export function CompleteProfilePage({
                 Completa tu taller
               </h1>
               <p className="text-[13px] text-ot-muted">
-                Solo toma unos segundos antes de abrir tu panel.
+                Completa los datos del taller para abrir el panel de órdenes.
               </p>
             </div>
           </div>

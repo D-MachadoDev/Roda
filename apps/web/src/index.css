@@ -1372,27 +1372,32 @@
     overflow: hidden;
     background: var(--ot-tech-tag-body);
     line-height: 1.1;
-    white-space: nowrap;
     max-inline-size: 100%;
+    min-inline-size: 0;
   }
   .ot-tech-tag-label {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
     padding: 0.2rem 0.42rem;
     background: var(--ot-tech-tag-head);
     color: var(--ot-tech-tag-head-ink);
     font-size: 0.625rem;
     font-weight: 800;
     letter-spacing: 0.06em;
+    white-space: nowrap;
   }
   .ot-tech-tag-code {
     display: inline-flex;
     align-items: center;
+    min-inline-size: 0;
     padding: 0.2rem 0.5rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.8125rem;
     font-weight: 700;
     color: var(--ot-tech-tag-ink);
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .ot-tech-tag-md .ot-tech-tag-code {
     font-size: 0.875rem;
@@ -1441,7 +1446,7 @@
     color: var(--ot-progress-label-active);
     font-weight: 800;
   }
-  @container (max-width: 20rem) {
+  @container (max-width: 26rem) {
     .ot-progress-labels {
       display: block;
     }
@@ -1449,17 +1454,38 @@
       display: none;
     }
   }
+  .ot-pwa-slot:not(:empty) {
+    padding-block-start: 1.5rem;
+  }
   .ot-pwa-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
     border-radius: 0.375rem;
-    border: 1.5px solid var(--ot-control);
-    background: var(--ot-paper);
-    padding: 0.625rem 0.875rem;
-    box-shadow: var(--ot-elevation-sheet);
+    border: 1px solid var(--ot-rule);
+    background: var(--ot-surface-alt);
+    padding: 0.5rem 0.75rem;
+  }
+  .ot-pwa-message {
+    display: flex;
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+    align-items: flex-start;
+    gap: 0.625rem;
+    overflow-wrap: break-word;
+  }
+  .ot-pwa-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-inline-size: 100%;
+  }
+  .ot-pwa-actions button {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
   .ot-btn {
     transition:
@@ -1536,15 +1562,235 @@
     width: 100%;
     max-inline-size: 27rem;
   }
+  .ot-access-shell {
+    padding-block: 0.375rem;
+    padding-inline: 10px;
+  }
+  .ot-access-footer {
+    padding-top: 0.25rem;
+  }
+  .ot-access-footer p {
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+  .ot-access-sheet {
+    padding: 0.5rem 12px;
+  }
+  .ot-access-logo-link {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+  .ot-access-header {
+    margin-bottom: 0.375rem;
+  }
   .ot-access-heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+  }
+  .ot-access-heading-brand {
+    display: flex;
+    flex: 1 1 8rem;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .ot-access-heading > select {
+    max-inline-size: 100%;
   }
   .ot-access-title {
+    flex: 1 1 4rem;
+    min-inline-size: 0;
     font-size: 1.25rem;
     overflow-wrap: anywhere;
+  }
+  .ot-access-description {
+    margin-top: 0.125rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+  .ot-access-modes {
+    margin-bottom: 0.375rem;
+    padding: 0.125rem;
+  }
+  .ot-access-google {
+    margin-bottom: 0.25rem;
+  }
+  .ot-access-google-status {
+    display: block;
+    margin-top: 0.1875rem;
+    font-size: 0.75rem;
+    line-height: 1.15;
+  }
+  .ot-access-divider {
+    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+  .ot-access-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  .ot-access-form > *,
+  .ot-access-fieldset > * {
+    margin-block: 0;
+  }
+  .ot-access-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  .ot-access-sheet .field {
+    gap: 0.125rem;
+  }
+  .ot-access-label {
+    font-size: 0.8125rem;
+    line-height: 1.15;
+  }
+  .ot-access-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    color: var(--ot-muted);
+  }
+  .ot-access-submit {
+    min-height: 2.75rem;
+    padding-block: 0.5rem;
+  }
+  .ot-access-demo {
+    margin-top: 0.375rem;
+    padding-top: 0.375rem;
+  }
+  .ot-access-demo-note {
+    margin-top: 0.1875rem;
+    font-size: 0.75rem;
+    line-height: 1.15;
+  }
+  .ot-access-links {
+    margin-top: 0.1875rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+  }
+  .ot-access-links-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.375rem;
+    align-items: center;
+  }
+  .ot-access-links-pair > * {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.15;
+  }
+  @media (max-height: 37.5rem) and (max-width: 39.999rem) {
+    .ot-access-shell {
+      padding-block: 0.25rem;
+    }
+    .ot-access-sheet {
+      padding: 0.375rem 0.625rem;
+    }
+    .ot-access-header {
+      margin-bottom: 0.25rem;
+    }
+    .ot-access-description,
+    .ot-access-demo-note {
+      display: none;
+    }
+    .ot-access-modes {
+      margin-bottom: 0.25rem;
+    }
+    .ot-access-form,
+    .ot-access-fieldset {
+      gap: 0.25rem;
+    }
+    .ot-access-demo {
+      margin-top: 0.25rem;
+      padding-top: 0.25rem;
+    }
+    .ot-access-links {
+      margin-top: 0.125rem;
+    }
+  }
+  @media (min-width: 40rem) {
+    .ot-access-shell {
+      padding-block: 1.25rem;
+      padding-inline: 1.5rem;
+    }
+    .ot-access-footer {
+      padding-top: 1rem;
+    }
+    .ot-access-footer p {
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+    .ot-access-sheet {
+      padding: 1.375rem;
+    }
+    .ot-access-header {
+      margin-bottom: 1rem;
+    }
+    .ot-access-description {
+      margin-top: 0.25rem;
+      font-size: 0.84375rem;
+      line-height: 1.4;
+    }
+    .ot-access-modes {
+      margin-bottom: 1rem;
+      padding: 0.25rem;
+    }
+    .ot-access-google {
+      margin-bottom: 0.875rem;
+    }
+    .ot-access-divider {
+      margin-bottom: 0.875rem;
+      line-height: 1.3;
+    }
+    .ot-access-form,
+    .ot-access-fieldset {
+      gap: 0.875rem;
+    }
+    .ot-access-sheet .field {
+      gap: 0.25rem;
+    }
+    .ot-access-label {
+      font-size: 0.875rem;
+      line-height: 1.35;
+    }
+    .ot-access-submit {
+      min-height: 3rem;
+    }
+    .ot-access-demo {
+      margin-top: 1rem;
+      padding-top: 0.875rem;
+    }
+    .ot-access-demo-note {
+      margin-top: 0.375rem;
+      font-size: 0.78125rem;
+    }
+    .ot-access-links {
+      margin-top: 0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.75rem;
+    }
+    .ot-access-links-pair > * {
+      font-size: 0.8125rem;
+      line-height: 1.3;
+    }
+  }
+  @media (min-width: 64rem) {
+    .ot-access-shell {
+      padding-block: 2rem;
+    }
   }
   .ot-filter-row {
     display: flex;
@@ -1588,7 +1834,17 @@
       border-color: var(--ot-action);
     }
   }
+  .ot-order-search {
+    display: flex;
+  }
   @media (width < 40rem) {
+    .ot-order-search {
+      display: grid;
+      grid-template-columns: max-content minmax(0, max-content) 1fr;
+    }
+    .ot-order-search-field {
+      grid-column: 1 / -1;
+    }
     .ot-list-create {
       width: 100%;
     }
@@ -1834,7 +2090,12 @@
     background: var(--ot-surface-alt);
   }
   .ot-main {
-    padding-inline: clamp(10px, 3vw, 24px);
+    padding-inline: 1rem;
+  }
+  @media (min-width: 40rem) {
+    .ot-main {
+      padding-inline: 1.5rem;
+    }
   }
   .ot-timeline {
     border-left: 2px solid var(--ot-rule);
@@ -1895,7 +2156,9 @@
 .skip-link {
   position: absolute;
   inset-inline-start: 0.75rem;
-  top: -5rem;
+  top: 0;
+  max-inline-size: calc(100% - 1.5rem);
+  transform: translateY(calc(-100% - 4px));
   z-index: 50;
   background: var(--ot-paper);
   color: var(--ot-ink);
@@ -1906,6 +2169,7 @@
 }
 .skip-link:focus {
   top: 0.75rem;
+  transform: none;
 }
 @property --tw-space-y-reverse {
   syntax: "*";
@@ -2091,14 +2355,224 @@
   background: var(--ot-surface-alt);
 }
 
-.ot-budget-fields {
-  display: grid;
-  align-items: end;
-  gap: 0.75rem;
+.ot-budget-editor {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.ot-mobile-full {
+  inline-size: 100%;
+}
+
+@media (min-width: 40rem) {
+  .ot-mobile-full {
+    inline-size: auto;
+  }
 }
 
 @media (min-width: 48rem) {
+  .ot-order-card {
+    container-type: normal;
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 6;
+    row-gap: 0.625rem;
+  }
+  .ot-order-card-footer {
+    align-self: end;
+  }
+}
+
+.ot-budget-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.ot-budget-fields > label {
+  min-inline-size: 0;
+}
+
+@container (min-width: 44rem) {
   .ot-budget-fields {
     grid-template-columns: minmax(10rem, 1fr) 6.5rem 9rem auto;
   }
+}
+
+.ot-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: clamp(1rem, 3.5vw, 1.5rem);
+}
+
+.ot-empty-state > p {
+  max-inline-size: 48ch;
+  line-height: 1.45;
+}
+
+.ot-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--ot-rule-soft);
+}
+
+.ot-orders-table th,
+.ot-orders-table td {
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-orders-table tbody tr:hover {
+  background: var(--ot-surface-alt);
+}
+
+.pending-attempt-actions button {
+  min-height: 2.75rem;
+  border: 1px solid var(--ot-control);
+  border-radius: 0.375rem;
+  background: var(--ot-paper);
+  color: var(--ot-ink);
+  padding: 0.5rem 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.pending-attempt-actions button:hover:not(:disabled) {
+  background: var(--ot-surface-alt);
+}
+
+.order-remove {
+  align-self: end;
+}
+
+/* Missing utility in precompiled stylesheet */
+.space-y-1 > :not(:last-child) {
+  margin-bottom: 0.25rem;
+}
+
+/* Responsive mobile header options panel */
+.ot-header-options-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--ot-header-rule);
+  border-radius: 0.375rem;
+  background: var(--ot-header-deep);
+  color: var(--ot-on-header);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ot-header-options-panel {
+  display: none;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  border-top: 1px solid var(--ot-header-rule);
+  padding-top: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.ot-header-options-panel[data-open="true"] {
+  display: flex;
+}
+
+@media (min-width: 40rem) {
+  .ot-header-options-toggle {
+    display: none;
+  }
+  .ot-header-options-panel {
+    display: flex;
+    flex-basis: auto;
+    border-top: 0;
+    padding-top: 0;
+    margin-top: 0;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+}
+
+/* Mobile secondary filters & view disclosure */
+.ot-mobile-filters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ot-mobile-filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.ot-mobile-filters-panel {
+  display: none;
+}
+
+.ot-mobile-filters-panel[data-open="true"] {
+  display: flex;
+}
+
+@media (min-width: 40rem) {
+  .ot-mobile-filters-bar {
+    display: none;
+  }
+  .ot-mobile-filters-panel {
+    display: flex;
+  }
+}
+
+/* On-demand 6-stage breakdown */
+.ot-stage-disclosure {
+  border: 1px solid var(--ot-rule-soft);
+  border-radius: 0.375rem;
+  background: var(--ot-surface-alt);
+  padding: 0.5rem 0.75rem;
+}
+
+.ot-stage-disclosure > summary {
+  cursor: pointer;
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ot-secondary);
+  list-style: none;
+}
+
+.ot-stage-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ot-stage-disclosure > summary::after {
+  content: "Mostrar";
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ot-link);
+}
+
+.ot-stage-disclosure[open] > summary::after {
+  content: "Ocultar";
+}
+
+.ot-stage-disclosure[open] > summary {
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--ot-rule-soft);
+  padding-bottom: 0.25rem;
 }

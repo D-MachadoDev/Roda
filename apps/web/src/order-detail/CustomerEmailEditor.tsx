@@ -63,6 +63,7 @@ export function CustomerEmailEditor({
         Correo del cliente
         <input
           type="email"
+          aria-label="Correo del cliente"
           autoComplete="email"
           maxLength={254}
           value={value ?? order.customerEmail ?? ""}
@@ -76,6 +77,9 @@ export function CustomerEmailEditor({
             setMessage("");
           }}
         />
+        <span aria-hidden="true" className="ot-field-review">
+          {value ?? order.customerEmail}
+        </span>
       </label>
       {order.status !== "delivered" && (
         <button

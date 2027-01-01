@@ -4,15 +4,15 @@ import { ThemeToggle } from "./components/ThemeToggle";
 
 export function AccessHeading({ title, description }: { title: string; description?: string }) {
   return (
-    <header className="mb-4">
+    <header className="ot-access-header">
       <div className="ot-access-heading">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="ot-access-heading-brand">
           <a
             href="/"
             aria-label="Roda, inicio del acceso"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-sm"
+            className="ot-access-logo-link inline-flex shrink-0 items-center justify-center rounded-sm"
           >
-            <BrandMark size={38} />
+            <BrandMark size={36} />
           </a>
           <h1 className="ot-access-title font-extrabold leading-tight tracking-tight text-ot-ink">
             {title}
@@ -20,7 +20,11 @@ export function AccessHeading({ title, description }: { title: string; descripti
         </div>
         <ThemeToggle />
       </div>
-      {description && <p className="text-[13.5px] font-medium text-ot-muted">{description}</p>}
+      {description && (
+        <p className="ot-access-description text-[13.5px] font-medium text-ot-muted">
+          {description}
+        </p>
+      )}
     </header>
   );
 }
@@ -28,6 +32,8 @@ export function AccessHeading({ title, description }: { title: string; descripti
 export interface RodaAccessProps {
   modes: ReactNode;
   google?: ReactNode;
+  googleUnavailable?: boolean;
+  description?: string;
   form: ReactNode;
   demo?: ReactNode;
   emailLink?: ReactNode;
@@ -37,19 +43,21 @@ export interface RodaAccessProps {
 export function RodaAccess({
   modes,
   google,
+  googleUnavailable,
+  description,
   form,
   demo,
   emailLink,
   passwordReset,
 }: RodaAccessProps) {
   return (
-    <section className="ot-sheet w-full">
-      <AccessHeading title="Roda" description="Accede a tu taller" />
+    <section className="ot-sheet ot-access-sheet w-full">
+      <AccessHeading title="Roda" description={description ?? "Accede a tu taller"} />
       {modes}
-      {google && (
+      {google && !googleUnavailable && (
         <>
-          <div className="mb-4">{google}</div>
-          <div className="relative mb-4 flex items-center gap-3 text-[12px] font-semibold text-ot-muted">
+          <div className="ot-access-google">{google}</div>
+          <div className="ot-access-divider relative flex items-center gap-3 text-[12px] font-semibold text-ot-muted">
             <span className="h-px flex-1 bg-ot-rule" aria-hidden="true" />o con tu correo
             <span className="h-px flex-1 bg-ot-rule" aria-hidden="true" />
           </div>
@@ -57,15 +65,20 @@ export function RodaAccess({
       )}
       {form}
       {demo && (
-        <div className="mt-4 border-t border-ot-rule-soft pt-3.5">
+        <div className="ot-access-demo border-t border-ot-rule-soft">
           {demo}
-          <p className="mt-1.5 text-center text-[12.5px] text-ot-muted">
+          <p className="ot-access-demo-note text-center text-[12.5px] text-ot-muted">
             Taller de prueba con datos de ejemplo
           </p>
         </div>
       )}
+      {googleUnavailable && google && (
+        <div className="ot-access-google ot-google-off">{google}</div>
+      )}
       {(emailLink || passwordReset) && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
+        <div
+          className={`ot-access-links ${emailLink && passwordReset ? "ot-access-links-pair" : ""}`}
+        >
           {emailLink}
           {passwordReset}
         </div>

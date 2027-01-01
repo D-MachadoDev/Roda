@@ -52,7 +52,7 @@ export function IntakePhotos({
   }
 
   return (
-    <section className="ot-sheet ot-intake-section">
+    <section id="ingreso-fotos" tabIndex={-1} className="ot-sheet ot-intake-section">
       <div className="flex items-start gap-3">
         <span className="ot-intake-num" aria-hidden="true">
           02
@@ -108,7 +108,7 @@ export function IntakePhotos({
                   }}
                 />
               </label>
-              <label className="flex items-center gap-2">
+              <label className="ot-photo-visibility flex items-center gap-2">
                 <input
                   type="checkbox"
                   checked={photo.visible}

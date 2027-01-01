@@ -31,8 +31,16 @@ function OrderRow(props: OrderActionProps) {
       <td>
         <PlateTag value={order.plateOrSerial} equipmentLabel={order.equipmentLabel} />
       </td>
-      <td>{order.equipmentLabel}</td>
       <td>
+        <span className="ot-table-key" aria-hidden="true">
+          Equipo{" "}
+        </span>
+        <span>{order.equipmentLabel}</span>
+      </td>
+      <td>
+        <span className="ot-table-key" aria-hidden="true">
+          Cliente{" "}
+        </span>
         {order.customerName}
         <br />
         <small>{order.customerPhone}</small>
@@ -40,17 +48,28 @@ function OrderRow(props: OrderActionProps) {
       <td>
         <StatusBadge status={order.status} />
       </td>
-      <td className="whitespace-nowrap">{formatCop(order.budgetTotalCop)}</td>
       <td>
-        <OrderPrimaryAction action={action} open={open} showDetail={false} />
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center text-ot-link underline"
-          onClick={open}
-          data-order-id={order.id}
-        >
-          Ver detalle<span className="sr-only"> · {order.equipmentLabel}</span>
-        </button>
+        <span className="ot-table-key" aria-hidden="true">
+          Total{" "}
+        </span>
+        {order.budgetVerificationState === "missing_budget"
+          ? "Sin presupuesto todavía"
+          : order.budgetTotalCop === 0
+            ? "Sin costo · $0"
+            : formatCop(order.budgetTotalCop)}
+      </td>
+      <td>
+        <div className="ot-row-actions">
+          <OrderPrimaryAction action={action} open={open} showDetail={false} />
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center text-ot-link underline"
+            onClick={open}
+            data-order-id={order.id}
+          >
+            Ver detalle<span className="sr-only"> · {order.equipmentLabel}</span>
+          </button>
+        </div>
       </td>
     </tr>
   );
@@ -61,8 +80,16 @@ export function OrdersTable({
   ...handlers
 }: Omit<OrderActionProps, "order"> & { orders?: OrderSummary[] }) {
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: El contenedor necesita foco para desplazar la tabla con teclado.
-    <section className="ot-orders-scroll" aria-label="Órdenes en tabla" tabIndex={0}>
+    <section
+      className="ot-orders-scroll"
+      aria-label="Órdenes en tabla"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: El contenedor necesita foco para desplazar la tabla con teclado.
+      tabIndex={0}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget)
+          event.currentTarget.scrollIntoView({ block: "start" });
+      }}
+    >
       <table className="ot-orders-table">
         <thead>
           <tr>

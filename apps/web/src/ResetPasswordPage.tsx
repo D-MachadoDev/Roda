@@ -50,15 +50,23 @@ export function ResetPasswordPage({ reset, token }: { reset: boolean; token: str
 
   return (
     <AppLayout page="access">
-      <section className="ot-sheet w-full">
+      <section className="ot-sheet ot-recovery w-full">
         <AccessHeading
           title={reset ? "Restablecer contraseña" : "Recuperar contraseña"}
-          description={reset ? undefined : "Te enviamos un enlace al correo del taller."}
+          description={
+            reset
+              ? token
+                ? "Usa entre 8 y 128 caracteres. Escribe la misma contraseña en ambos campos."
+                : undefined
+              : "Escribe el correo del taller para solicitar un enlace de recuperación."
+          }
         />
         {reset && !token ? (
           <p role="alert">El enlace no es válido. Solicita otro para recuperar tu contraseña.</p>
         ) : message ? (
-          <p role="status">{message}</p>
+          <p className="ot-confirm-note" role="status">
+            {message}
+          </p>
         ) : (
           <form className="space-y-3.5" onSubmit={(event) => void submit(event)}>
             <fieldset className="space-y-3.5" disabled={busy}>
@@ -115,15 +123,18 @@ export function ResetPasswordPage({ reset, token }: { reset: boolean; token: str
             {error}
           </p>
         )}
-        <div className="flex flex-wrap gap-3">
-          <a className={linkClass} href="/acceso">
-            Volver a iniciar sesión
-          </a>
+        <div className="ot-action-row">
           {reset && !message && (
-            <a className={linkClass} href="/recuperar-contrasena">
+            <a
+              className={token ? linkClass : "ot-btn ot-secondary-action"}
+              href="/recuperar-contrasena"
+            >
               Solicitar otro enlace
             </a>
           )}
+          <a className={linkClass} href="/acceso">
+            Volver a iniciar sesión
+          </a>
         </div>
       </section>
     </AppLayout>

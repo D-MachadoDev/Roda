@@ -1,5 +1,6 @@
 import { createBudgetRevisionSchema, editBudgetSchema, type OrderDetail } from "@roda/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { SectionJump, useSideReview } from "../components/SectionJump";
 import { ApiError, apiRequest } from "../lib/api";
 import { BudgetRevisionSummary, budgetAmount } from "./BudgetRevisionSummary";
 
@@ -26,6 +27,18 @@ export function OrderBudgetEditor({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const mounted = useRef(false);
+  const editingTitle = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const sideReview = useSideReview();
+  const editing = Boolean(editor);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editing) {
+      editingTitle.current?.focus({ preventScroll: true });
+      editingTitle.current?.scrollIntoView({ block: "start" });
+    } else if (wasEditing.current) opener.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -128,13 +141,58 @@ export function OrderBudgetEditor({
     );
   }
 
+  const review = editor && (
+    <div id="editor-review" tabIndex={-1} className="ot-save-review">
+      {!sideReview && <h3 className="ot-section-title">Revisa el presupuesto</h3>}
+      <ul aria-label="Resumen del presupuesto">
+        {editor.rows.map((row) => (
+          <li key={row.key}>
+            {row.description || "Concepto sin descripción"} · {row.quantity || "—"} ×{" "}
+            {row.price ? row.price + " COP" : "precio pendiente"}
+          </li>
+        ))}
+      </ul>
+      <p aria-live="polite" className="ot-editor-total font-bold">
+        Nuevo total ·{" "}
+        {budgetAmount(
+          editor.rows.reduce((sum, row) => sum + Number(row.quantity) * Number(row.price), 0),
+        )}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="ot-action-row">
+        <button className={button} type="submit">
+          {propose ? "Enviar propuesta" : "Guardar presupuesto"}
+        </button>
+        <button
+          className={secondary}
+          type="button"
+          onClick={() => {
+            setEditor(undefined);
+            setError("");
+          }}
+        >
+          Cancelar edición
+        </button>
+      </div>
+    </div>
+  );
   const controls = (
     <>
       {!editor ? (
         (editable || propose || revision) && (
           <div className="ot-action-row">
             {(editable || propose) && (
-              <button className={button} type="button" disabled={locked || busy} onClick={start}>
+              <button
+                ref={opener}
+                className={button}
+                type="button"
+                disabled={locked || busy}
+                onClick={start}
+              >
                 {title}
               </button>
             )}
@@ -151,119 +209,119 @@ export function OrderBudgetEditor({
           </div>
         )
       ) : (
-        <form className="space-y-3" onSubmit={(event) => void save(event)}>
-          <h2 className="ot-section-title">{title}</h2>
+        <form className="ot-budget-editor space-y-3" onSubmit={(event) => void save(event)}>
+          <h2 ref={editingTitle} tabIndex={-1} className="ot-section-title">
+            {title}
+          </h2>
+          <SectionJump target="editor-fields" label="Ir a los conceptos" />
+          {!sideReview && <SectionJump target="editor-review" label="Revisar conceptos y total" />}
           <fieldset className="space-y-3" disabled={locked || busy}>
-            {propose && (
-              <label className="block">
-                Motivo del incremento
-                <textarea
-                  className={field}
-                  rows={2}
-                  value={editor.reason}
-                  maxLength={500}
-                  required
-                  onChange={(event) => setEditor({ ...editor, reason: event.currentTarget.value })}
-                />
-              </label>
-            )}
-            {editor.rows.map((row, index) => (
-              <div key={row.key} className="ot-budget-fields rounded-md border border-ot-rule p-3">
-                <label>
-                  Concepto {index + 1}
-                  <input
+            {sideReview && review}
+            <div id="editor-fields" tabIndex={-1} className="space-y-3">
+              {propose && (
+                <label className="block">
+                  Motivo del incremento
+                  <textarea
                     className={field}
-                    value={row.description}
-                    maxLength={200}
+                    rows={2}
+                    value={editor.reason}
+                    maxLength={500}
                     required
                     onChange={(event) =>
-                      updateRow(row.key, { description: event.currentTarget.value })
+                      setEditor({ ...editor, reason: event.currentTarget.value })
                     }
                   />
                 </label>
-                <label>
-                  Cantidad
-                  <input
-                    className={field}
-                    type="number"
-                    value={row.quantity}
-                    min={1}
-                    required
-                    onChange={(event) =>
-                      updateRow(row.key, { quantity: event.currentTarget.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Precio unitario (COP)
-                  <input
-                    className={field}
-                    type="number"
-                    value={row.price}
-                    min={0}
-                    required
-                    onChange={(event) => updateRow(row.key, { price: event.currentTarget.value })}
-                  />
-                </label>
-                <button
-                  className={secondary}
-                  type="button"
-                  aria-label={`Quitar concepto ${index + 1}`}
-                  disabled={editor.rows.length === 1}
-                  onClick={() =>
-                    setEditor({
-                      ...editor,
-                      rows: editor.rows.filter((item) => item.key !== row.key),
-                    })
-                  }
-                >
-                  Quitar
-                </button>
-              </div>
-            ))}
-            <button
-              className={secondary}
-              type="button"
-              disabled={editor.rows.length >= 50}
-              onClick={() =>
-                setEditor({
-                  ...editor,
-                  rows: [
-                    ...editor.rows,
-                    { key: crypto.randomUUID(), description: "", quantity: "1", price: "0" },
-                  ],
-                })
-              }
-            >
-              Agregar concepto
-            </button>
-            <p aria-live="polite" className="font-bold">
-              Nuevo total ·{" "}
-              {budgetAmount(
-                editor.rows.reduce((sum, row) => sum + Number(row.quantity) * Number(row.price), 0),
               )}
-            </p>
-            <div className="ot-action-row">
-              <button className={button} type="submit">
-                {propose ? "Enviar propuesta" : "Guardar presupuesto"}
-              </button>
+              {editor.rows.map((row, index) => (
+                <div
+                  key={row.key}
+                  className="ot-budget-fields rounded-md border border-ot-rule p-3"
+                >
+                  <label>
+                    Concepto {index + 1}
+                    <input
+                      className={field}
+                      aria-label={`Concepto ${index + 1}`}
+                      value={row.description}
+                      maxLength={200}
+                      required
+                      onChange={(event) =>
+                        updateRow(row.key, { description: event.currentTarget.value })
+                      }
+                    />
+                    <span aria-hidden="true" className="ot-field-review">
+                      {row.description}
+                    </span>
+                  </label>
+                  <label>
+                    Cantidad
+                    <input
+                      className={field}
+                      type="number"
+                      value={row.quantity}
+                      min={1}
+                      required
+                      onChange={(event) =>
+                        updateRow(row.key, { quantity: event.currentTarget.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Precio unitario (COP)
+                    <input
+                      className={field}
+                      type="number"
+                      value={row.price}
+                      min={0}
+                      required
+                      onChange={(event) => updateRow(row.key, { price: event.currentTarget.value })}
+                    />
+                  </label>
+                  <button
+                    className={secondary}
+                    type="button"
+                    aria-label={`Quitar concepto ${index + 1}`}
+                    disabled={editor.rows.length === 1}
+                    onClick={() =>
+                      setEditor({
+                        ...editor,
+                        rows: editor.rows.filter((item) => item.key !== row.key),
+                      })
+                    }
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
               <button
                 className={secondary}
                 type="button"
-                onClick={() => {
-                  setEditor(undefined);
-                  setError("");
-                }}
+                disabled={editor.rows.length >= 50}
+                onClick={() =>
+                  setEditor({
+                    ...editor,
+                    rows: [
+                      ...editor.rows,
+                      { key: crypto.randomUUID(), description: "", quantity: "1", price: "0" },
+                    ],
+                  })
+                }
               >
-                Cancelar edición
+                Agregar concepto
               </button>
             </div>
+            {sideReview ? (
+              <SectionJump target="editor-review" label="Revisar conceptos y total" />
+            ) : (
+              review
+            )}
           </fieldset>
         </form>
       )}
       {busy && <p role="status">Guardando…</p>}
       {message && <p role="status">{message}</p>}
-      {error && (
+      {!editing && error && (
         <p className="error" role="alert">
           {error}
         </p>
@@ -274,6 +332,6 @@ export function OrderBudgetEditor({
   return revision ? (
     <BudgetRevisionSummary revision={revision}>{controls}</BudgetRevisionSummary>
   ) : (
-    <section className="ot-sheet space-y-3">{controls}</section>
+    <div className="ot-budget-actions space-y-3">{controls}</div>
   );
 }

@@ -1,3 +1,27 @@
+.ot-decision input {
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-recovery input {
+  font-weight: 400;
+}
+
+.ot-recovery label {
+  display: grid;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+
+.ot-google-off button {
+  min-height: 44px;
+  padding-block: 0.25rem;
+  background: var(--ot-surface-alt);
+  color: var(--ot-secondary);
+  opacity: 1;
+  border-color: var(--ot-rule);
+}
+
 .access-modes button[aria-pressed="true"] {
   background: var(--ot-header);
   color: var(--ot-on-header);
@@ -47,23 +71,29 @@
   color: var(--ot-error);
   background: var(--ot-error-bg);
 }
-.orders-placeholder {
-  min-height: 19rem;
+.ot-access-loading {
+  display: grid;
+  gap: 1rem;
+  padding-block: 0.5rem;
 }
-.orders-placeholder span {
-  display: block;
-  margin-block: 0.75rem;
-  border-radius: 0.25rem;
+.ot-access-loading span {
   background: var(--ot-skeleton);
-  min-height: 1.25rem;
+  block-size: 2.75rem;
+  border-radius: 0.375rem;
 }
-.orders-placeholder span:last-child {
-  min-height: 2.75rem;
+.ot-access-loading span:last-child {
+  width: 65%;
 }
-
 .ot-sheet .field input[aria-invalid="true"],
 .ot-sheet .field textarea[aria-invalid="true"] {
   border-color: var(--ot-error-edge);
+}
+.ot-orders-table button:disabled,
+.ot-order-card button:disabled {
+  background: var(--ot-surface-alt);
+  color: var(--ot-secondary);
+  border: 1px solid var(--ot-rule);
+  opacity: 1;
 }
 #order-photo-gallery button:not(.ot-back):not(:has(img)),
 .ot-sheet form button[type="submit"]:not(.ot-btn) {
@@ -203,5 +233,1489 @@
 
   .ot-access > .ot-sheet {
     padding: 2rem;
+  }
+}
+
+/* Keep installation independent of the height of filtered results. */
+.ot-list-notice .ot-pwa-bar {
+  justify-content: flex-end;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.ot-order-stamp[aria-hidden="true"] {
+  visibility: hidden;
+}
+.ot-order-stamp-code {
+  inline-size: calc(11ch + 1rem);
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Keep authentication and recovery ahead of secondary entry points. */
+.ot-access-notice:not(:empty) {
+  margin-block-start: 0.75rem;
+}
+.ot-google-off {
+  margin-block: 0.5rem 0;
+}
+.ot-recovery {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+.ot-recovery .ot-access-header {
+  margin: 0;
+}
+.ot-recovery :is([role="alert"], [role="status"]),
+.ot-confirm-note {
+  padding: 0.75rem;
+  border-inline-start: 3px solid var(--ot-action);
+  background: var(--ot-surface-alt);
+  line-height: 1.45;
+  font-size: 0.9375rem;
+}
+.ot-access-form:has(.ot-confirm-note) .ot-access-submit {
+  border: 1px solid var(--ot-control);
+  background: var(--ot-paper);
+  color: var(--ot-ink);
+}
+@media (min-width: 64rem) {
+  .ot-access:has(.ot-access-sheet, .ot-recovery) {
+    grid-template-columns: minmax(0, 0.68fr) minmax(0, 1fr);
+    max-inline-size: 55rem;
+    align-items: center;
+  }
+  .ot-access:has(.ot-access-sheet, .ot-recovery) .ot-access-brand {
+    padding: clamp(1.5rem, 3vw, 2rem);
+    gap: 0.75rem;
+  }
+  .ot-access:has(.ot-access-sheet, .ot-recovery) .ot-access-brand-title {
+    font-size: 1.625rem;
+    line-height: 1.15;
+  }
+}
+.ot-jumps,
+.ot-saved-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.ot-jumps {
+  border-block: 1px solid var(--ot-rule);
+  padding-block: 0.25rem;
+}
+.ot-jump {
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.375rem 0.125rem;
+  font-size: 0.875rem;
+  color: var(--ot-link);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.ot-jump:hover {
+  text-decoration-thickness: 2px;
+}
+.ot-saved-line {
+  padding-block: 0.625rem;
+  border-bottom: 1px solid var(--ot-rule-soft);
+  justify-content: space-between;
+}
+.ot-saved-line:last-child,
+.ot-editor-total {
+  font-variant-numeric: tabular-nums;
+  background: var(--ot-surface-alt);
+  padding: 0.75rem;
+  font-size: 1rem;
+  color: var(--ot-ink);
+}
+.ot-editor-total {
+  border-inline-start: 3px solid var(--ot-header-mark);
+}
+.ot-decision {
+  border-top: 3px solid var(--ot-header-mark);
+}
+.ot-table-key {
+  display: none;
+}
+.ot-orders-table {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.ot-orders-table :is(th, td) {
+  padding: 0.625rem;
+  vertical-align: middle;
+}
+.ot-orders-table tbody td:nth-child(3),
+.ot-orders-table tbody td:nth-child(6) {
+  font-weight: 700;
+}
+.ot-orders-table tbody tr:focus-within {
+  background: var(--ot-surface-alt);
+}
+.ot-order-card {
+  font-variant-numeric: tabular-nums;
+}
+.ot-order-card-footer {
+  row-gap: 0.25rem;
+}
+.ot-order-card-footer select {
+  max-inline-size: 100%;
+}
+.ot-orders-scroll {
+  container: orders / inline-size;
+}
+@container orders (width < 69em) {
+  .ot-orders-table,
+  .ot-orders-table tbody {
+    display: block;
+    min-inline-size: 0;
+  }
+  .ot-orders-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ot-orders-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    padding: 0.875rem;
+    border-bottom: 1px solid var(--ot-rule);
+  }
+  .ot-orders-table tbody tr:last-child {
+    border: 0;
+  }
+  .ot-orders-table tbody tr > :is(td, th):nth-child(n) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: 0;
+    min-inline-size: 0;
+    padding: 0;
+  }
+  .ot-orders-table tbody tr > td:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+  .ot-orders-table tbody tr > td:nth-child(3) {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+  .ot-orders-table .ot-status {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ot-orders-table .ot-status > span {
+    min-inline-size: 0;
+  }
+  .ot-table-key {
+    display: block;
+    color: var(--ot-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  @container (width < 21rem) {
+    .ot-orders-table tbody tr {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+@media (width < 48rem) {
+  .ot-order-card {
+    padding: 0.875rem;
+    gap: 0.5rem;
+  }
+  .ot-order-card .ot-section-title {
+    min-width: min(100%, 8rem);
+  }
+  .ot-order-card-footer > div:first-child {
+    flex-wrap: wrap;
+  }
+  .ot-order-card-footer > div:last-child {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .ot-order-card .ot-progress-compact {
+    margin-block: 0.125rem;
+  }
+  .ot-order-card .ot-tabular {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (width < 40rem) {
+  .ot-view-selector {
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+  .ot-view-selector button {
+    flex: 1 1 auto;
+    font-size: 0.875rem;
+  }
+  .ot-mobile-filters-toggle {
+    max-width: 100%;
+    font-size: 0.875rem;
+  }
+  .ot-list-heading .ot-list-create {
+    width: auto;
+    padding-inline: 0.75rem;
+  }
+  .ot-list-heading:has(.ot-list-create) .ot-page-title {
+    font-size: 1.25rem;
+  }
+  .ot-operating-head {
+    row-gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .ot-intake-section {
+    padding: 0.875rem;
+  }
+  .ot-intake-section > .grid {
+    row-gap: 0.75rem;
+  }
+  .ot-jumps {
+    column-gap: 0.75rem;
+  }
+  .ot-jump {
+    font-size: 0.8125rem;
+  }
+}
+
+.ot-retry {
+  margin-block-start: 0.75rem;
+}
+.ot-share-next {
+  border: 1px solid var(--ot-control);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-underline-offset: 0.2em;
+}
+.ot-share-next:hover {
+  background: var(--ot-surface-alt);
+}
+@media (max-width: 40rem) {
+  .ot-jumps {
+    row-gap: 0;
+  }
+  .ot-order-card .ot-status {
+    white-space: normal;
+  }
+}
+
+/* Loading uses the same grids as the corresponding filled sections. */
+.ot-ghost-section,
+.ot-ghost-pair {
+  display: grid;
+  gap: 0.75rem;
+}
+.ot-ghost-section > span,
+.ot-ghost-pair span,
+.ot-ghost-identity span,
+.ot-ghost-nav span,
+.ot-ghost-track span,
+.ot-ghost-cta,
+.ot-ghost-total span {
+  display: block;
+  background: var(--ot-skeleton);
+  border-radius: 0.3rem;
+  block-size: 1rem;
+}
+.ot-ghost-section > span {
+  width: 62%;
+  height: 1.5rem;
+}
+.ot-ghost-pair {
+  padding-block: 0.625rem;
+  border-block-start: 1px solid var(--ot-rule-soft);
+  gap: 0.5rem;
+}
+.ot-ghost-pair span:first-child {
+  width: 42%;
+}
+.ot-ghost-pair span:last-child {
+  width: 80%;
+}
+.ot-ghost-identity,
+.ot-ghost-nav,
+.ot-ghost-track {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ot-ghost-identity span {
+  height: 2rem;
+  width: 53%;
+}
+.ot-ghost-identity span + span {
+  width: 32%;
+  margin-inline-start: auto;
+  height: 1.625rem;
+}
+.ot-ghost-nav span {
+  height: 44px;
+  flex: 1 0 6rem;
+}
+.ot-ghost-track span {
+  flex: 1;
+  height: 0.5rem;
+  margin-block: 0.875rem;
+}
+.ot-ghost-cta {
+  height: 44px;
+}
+.ot-ghost-status {
+  padding-block: 0.375rem;
+}
+.ot-ghost-status::after,
+.ot-access-loading .ot-ghost-input::before {
+  content: "";
+  display: block;
+  width: 56%;
+  height: 1rem;
+  margin-block: 0.5rem;
+  background: var(--ot-skeleton);
+  border-radius: 0.25rem;
+}
+.ot-access-loading .ot-ghost-input {
+  margin-top: 1.75rem;
+}
+.ot-access-loading .ot-ghost-input::before {
+  transform: translateY(-2rem);
+}
+.ot-ghost-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.ot-ghost-tabs::after {
+  content: "";
+  border-left: 4px solid var(--ot-paper);
+  grid-column: 2;
+}
+.ot-ghost-total span {
+  background: currentColor;
+  opacity: 0.22;
+  width: 50%;
+}
+.ot-ghost-total span:nth-child(2) {
+  height: 2.5rem;
+  width: 75%;
+}
+.ot-ghost-total span:last-child {
+  width: 90%;
+}
+.ot-access-fieldset[hidden] {
+  display: none;
+}
+.ot-access .ot-access-brand,
+.ot-access > .ot-sheet {
+  align-self: stretch;
+}
+.ot-access-sheet .ot-google-off button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ot-secondary);
+  opacity: 1;
+  font-weight: 500;
+}
+.ot-list-notice .ot-pwa-message {
+  align-items: center;
+  gap: 0.375rem;
+}
+.ot-list-notice .ot-pwa-bar {
+  justify-content: space-between;
+}
+.ot-tracking-error {
+  text-align: start;
+  margin-inline: 0;
+  padding: 1.25rem;
+}
+.ot-tracking-error > svg {
+  margin-inline: 0;
+}
+.ot-jump {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+#seguimiento-principal .ot-jump,
+.ot-jumps [aria-controls="ingreso-total"] {
+  background: var(--ot-action);
+  color: var(--ot-on-action);
+  padding: 0.625rem 1rem;
+  border-radius: 0.375rem;
+  text-decoration: none;
+}
+#seguimiento-principal .ot-jump:hover,
+.ot-jumps [aria-controls="ingreso-total"]:hover {
+  background: var(--ot-action-hover);
+}
+.ot-blocked-label {
+  font-weight: 800;
+}
+.ot-order-card button:disabled:has(.ot-blocked-label),
+.ot-orders-table button:disabled:has(.ot-blocked-label) {
+  border-style: dashed;
+  border-color: var(--ot-control);
+  background: transparent;
+  display: block;
+}
+.ot-order-card p.ot-tabular {
+  white-space: normal;
+}
+.ot-all-stages {
+  flex-wrap: wrap;
+}
+.ot-all-stages select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ot-stage-strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+.ot-stage-step {
+  font-size: 0.9375rem;
+}
+.ot-budget-editor button[aria-label^="Quitar"] {
+  width: fit-content;
+  justify-self: end;
+  padding-inline: 0.625rem;
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+@media (width >= 48rem) {
+  .ot-empty-state {
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+}
+@media (width < 40rem) {
+  .ot-jumps {
+    gap: 0.25rem 0.875rem;
+  }
+  .ot-jump {
+    font-size: 0.9375rem;
+  }
+  .ot-jumps [aria-controls="ingreso-total"],
+  #seguimiento-principal .ot-jump,
+  .ot-budget-editor .ot-action-row button,
+  .ot-decision .ot-btn,
+  .ot-decision button,
+  .ot-budget-editor .ot-action-row {
+    width: 100%;
+  }
+  .ot-budget-editor .ot-action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ot-orders-table tbody tr {
+    padding: 0.625rem;
+    row-gap: 0.25rem;
+  }
+  .ot-list-notice .ot-pwa-actions {
+    flex: 1 1 auto;
+  }
+  .ot-list-notice .ot-pwa-bar {
+    gap: 0.25rem;
+  }
+  .ot-order-card-footer select {
+    flex: 1 1 9rem;
+  }
+  .ot-order-card .ot-order-card-footer {
+    padding-top: 0.25rem;
+  }
+  .ot-stage-strip {
+    grid-template-columns: 1fr;
+  }
+  .ot-stage-step {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.375rem;
+  }
+}
+@media (max-width: 375px) {
+  .ot-main {
+    padding-inline: 10px;
+  }
+  .ot-main .ot-sheet,
+  .ot-main .ot-intake-section,
+  .ot-main .ot-budget-editor fieldset > div,
+  .ot-intake-section fieldset,
+  .ot-intake-section [class*="sm:grid-cols-3"] {
+    padding-inline: 8px;
+    min-inline-size: 0;
+  }
+  .ot-main :is(fieldset, form, .field, input, select, textarea, .ot-action-row) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .ot-main :is(input, textarea, select) {
+    padding-inline: 6px;
+  }
+  .ot-main :is(button, .ot-btn, .ot-jump, .ot-share-next) {
+    padding-inline: 6px;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+    max-inline-size: 100%;
+    letter-spacing: normal;
+  }
+  .ot-main .ot-tech-tag {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ot-main .ot-tech-tag-code {
+    padding-inline: 4px;
+  }
+  .ot-main .ot-intake-num {
+    flex-shrink: 0;
+  }
+  .ot-main .ot-intake-section > .flex:first-child {
+    flex-wrap: wrap;
+  }
+  .ot-main .ot-intake-section .grid,
+  .ot-main .ot-budget-editor .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep the same controls and reading axis through recovery. */
+.ot-public-number {
+  min-inline-size: 13ch;
+  text-align: center;
+}
+.ot-update {
+  display: block;
+}
+.ot-load-summary::after {
+  content: "";
+  display: block;
+  width: 56%;
+  height: 0.8rem;
+  margin-top: 0.45rem;
+  background: var(--ot-skeleton);
+}
+.ot-link-value {
+  width: 100%;
+  overflow-wrap: anywhere;
+  font:
+    0.875rem / 1.45 ui-monospace,
+    monospace;
+  field-sizing: content;
+  min-block-size: 3.8em;
+}
+.ot-stage-note {
+  flex-basis: 100%;
+  color: var(--ot-secondary);
+}
+.ot-stage-filter select {
+  font-size: 0.9375rem;
+}
+.ot-stage-disclosure > summary {
+  flex-wrap: wrap;
+}
+.ot-stage-disclosure > summary::after {
+  flex: none;
+}
+.ot-orders-table .ot-tech-tag {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ot-orders-table .ot-tech-tag-code {
+  min-inline-size: min(11ch, 100%);
+  text-align: center;
+}
+.ot-orders-table .ot-tabular,
+.ot-total-band-value,
+.ot-decision input {
+  font-variant-numeric: tabular-nums;
+}
+.ot-decision input[autocomplete="one-time-code"] {
+  font:
+    bold 1.25rem / 1.3 ui-monospace,
+    monospace;
+  letter-spacing: 0.25em;
+}
+.ot-profile-sheet,
+.ot-recover-order,
+.ot-tracking-error,
+.ot-empty-state:has([role="alert"]) {
+  border-inline-start: 4px solid var(--ot-link);
+}
+.ot-recovery .ot-action-row a {
+  font-size: 0.9375rem;
+  min-height: 44px;
+}
+.ot-access-sheet .ot-google-off {
+  border-block-start: 1px solid var(--ot-rule);
+}
+
+.ot-access-sheet .ot-retry,
+.ot-recover-order .ot-retry,
+.ot-tracking-error .ot-retry {
+  color: var(--ot-on-action);
+  background: var(--ot-action);
+  border-color: transparent;
+}
+.ot-jumps .ot-jump:not([aria-controls="ingreso-total"]) {
+  padding-inline: 0.625rem;
+  border-radius: 0.375rem;
+  background: var(--ot-surface-alt);
+}
+.ot-jumps {
+  gap: 0.375rem;
+}
+.ot-detail-links span:nth-child(2) {
+  flex-basis: 11rem;
+}
+.ot-detail-links span:nth-child(3) {
+  flex-basis: 9rem;
+}
+@media (width < 40rem) {
+  .ot-detail-status::before {
+    content: "";
+    display: block;
+    width: 86%;
+    height: 2rem;
+    margin-block-end: 0.5rem;
+    background: var(--ot-skeleton);
+  }
+  .ot-detail-status::after {
+    height: 3rem;
+  }
+  .ot-stage-filter select {
+    width: 100%;
+  }
+  .ot-stage-filter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ot-recovery:has(a[href="/recuperar-contrasena"]) .ot-access-title {
+    font-size: 1.125rem;
+  }
+  .ot-access-loading .ot-ghost-support {
+    block-size: 2rem;
+  }
+  .ot-link-value {
+    min-block-size: 5em;
+  }
+}
+@media (max-width: 375px) {
+  .ot-main .ot-budget-editor input,
+  .ot-main .ot-budget-editor select,
+  .ot-main .ot-detail-grid input,
+  .ot-main .ot-detail-grid select {
+    font-size: 1rem;
+  }
+  .ot-stage-disclosure > summary {
+    display: grid;
+    gap: 0.25rem;
+  }
+}
+.ot-field-review {
+  display: none;
+}
+@media (max-width: 375px) {
+  .ot-field-review:not(:empty) {
+    display: block;
+    font-weight: 400;
+    color: var(--ot-secondary);
+    overflow-wrap: anywhere;
+  }
+}
+
+.ot-public-identity {
+  min-block-size: 2.5rem;
+}
+.ot-ghost-status.ot-detail-status {
+  padding-block: 0.46rem;
+}
+#seguimiento-principal .ot-ghost-track span {
+  margin-block: 0.65rem;
+}
+.ot-stage-filter select {
+  max-width: 100%;
+}
+@media (width >= 40rem) {
+  .ot-access-loading .ot-ghost-support {
+    block-size: 6.25rem;
+  }
+  .orders-results .ot-empty-state:has(h2 + p + .ot-mobile-full) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    max-width: 54rem;
+  }
+  .orders-results .ot-empty-state .ot-mobile-full {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+}
+
+/* Keep the recovery task in the initial viewport and the footer in document flow. */
+.ot-main:has(.ot-recover-order, .ot-tracking-error) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(calc(100svh - 60px), auto) auto;
+  align-items: start;
+}
+.ot-main :is(.ot-tracking-error, .ot-recover-order, .ot-empty-state:has([role="alert"])) {
+  inline-size: min(100%, 44rem);
+  max-width: 44rem;
+  margin-inline: auto;
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.ot-main :is(.ot-tracking-error, .ot-recover-order) > * {
+  margin: 0;
+}
+.ot-main:has(.ot-recover-order) h1[tabindex="-1"] {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+.ot-main .ot-order-card {
+  display: flex;
+  grid-row: auto;
+  align-self: start;
+}
+.ot-stage-note {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.ot-stage-disclosure > summary::after {
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+.ot-budget-actions {
+  border-block-start: 1px solid var(--ot-rule);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.ot-budget-actions > .ot-action-row {
+  justify-content: flex-end;
+}
+.ot-budget-editor {
+  container-type: inline-size;
+}
+@container (18rem <= width < 44rem) {
+  .ot-budget-editor .ot-budget-fields {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .ot-budget-fields > :is(label:first-child, button) {
+    grid-column: 1 / -1;
+  }
+}
+.ot-decision input[autocomplete="one-time-code"] {
+  display: block;
+  width: min(100%, 12ch);
+  text-align: center;
+}
+.ot-decision .ot-btn.ot-change-code {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ot-link);
+  text-decoration: underline;
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+.ot-recovery:has(a[href="/recuperar-contrasena"]) .ot-action-row {
+  display: grid;
+  gap: 0.625rem;
+  justify-items: start;
+}
+.ot-recovery .ot-action-row a + a {
+  border-top: 1px solid var(--ot-rule);
+  width: 100%;
+}
+.ot-access .ot-access-demo .ot-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ot-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  font-weight: 600;
+}
+.ot-access .ot-google-off button:disabled {
+  background: var(--ot-surface-alt);
+  border: 1px dashed var(--ot-control);
+  color: var(--ot-muted);
+}
+.ot-access .ot-ghost-support {
+  width: 100%;
+  background: linear-gradient(
+    var(--ot-skeleton) 0 44%,
+    transparent 44% 56%,
+    var(--ot-skeleton) 56% 74%,
+    transparent 74% 84%,
+    var(--ot-skeleton) 84%
+  );
+}
+@media (min-width: 64rem) {
+  .ot-access:has(.ot-access-demo, .ot-google-off) .ot-access-brand {
+    justify-content: center;
+  }
+  .ot-access:has(.ot-access-demo, .ot-google-off) .ot-access-brand-name {
+    margin-block-end: auto;
+  }
+  .ot-access:has(.ot-access-demo, .ot-google-off) .ot-access-brand-title {
+    font-size: 2rem;
+  }
+  .ot-access:has(.ot-recovery a[href="/recuperar-contrasena"]) > .ot-recovery {
+    align-self: center;
+  }
+  .ot-orders-table td:has(.ot-blocked-label) {
+    min-inline-size: 15rem;
+  }
+}
+.ot-jumps .ot-jump[aria-controls="ingreso-total"] {
+  color: var(--ot-link);
+  background: var(--ot-surface-alt);
+  text-decoration: underline;
+}
+@media (width < 40rem) {
+  .ot-main .ot-stage-filter {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ot-main .ot-mobile-filters-panel[data-open="true"] {
+    gap: 0.375rem;
+  }
+
+  .ot-main .ot-order-search {
+    gap: 0.375rem;
+  }
+  .ot-main .ot-order-search .ot-btn {
+    padding-inline: 0.625rem;
+  }
+  .ot-main .ot-list-heading {
+    padding-bottom: 0.375rem;
+  }
+  .ot-main .ot-link-value {
+    padding-inline: 0.375rem;
+    font-size: 13px;
+  }
+}
+@media (max-width: 375px) {
+  .ot-main .ot-stage-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ot-stage-note summary {
+  cursor: pointer;
+  color: var(--ot-link);
+  padding-block: 0.75rem;
+  min-block-size: 44px;
+  text-decoration: underline;
+}
+.ot-order-card .ot-order-card-footer {
+  margin-top: 0;
+}
+.ot-ghost-card .ot-ghost-nav {
+  border-top: 1px solid var(--ot-rule);
+  padding-top: 0.75rem;
+}
+.ot-ghost-card .ot-ghost-nav::after {
+  content: "";
+  width: 60%;
+  height: 2.75rem;
+  background: var(--ot-skeleton);
+}
+.ot-main .ot-link-value {
+  text-wrap: balance;
+}
+@media (min-width: 64rem) {
+  main:has(> .ot-profile-sheet) {
+    max-width: 34rem;
+  }
+  .ot-profile-sheet {
+    padding: 2rem;
+  }
+  .ot-access:has(.ot-access-sheet > [role="alert"]) {
+    align-self: flex-start;
+    margin-block-start: clamp(2rem, 12svh, 8rem);
+  }
+  .ot-main .orders-results .ot-empty-state:has(.ot-mobile-full) {
+    max-width: 100%;
+    padding: 2rem;
+  }
+}
+
+/* Recovery and review share the same reading axis as their actions. */
+.ot-main .ot-order-failure > .ot-recover-order {
+  margin-inline: 0;
+}
+.ot-main .orders-results .ot-empty-state:has(.ot-mobile-full) {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+.ot-access .ot-google-off {
+  padding-block: 0.5rem;
+}
+.ot-access .ot-google-off small {
+  display: block;
+  line-height: 1.4;
+}
+.ot-access .ot-access-loading .ot-ghost-support {
+  background: none;
+  display: grid;
+  align-content: space-around;
+  gap: 0.5rem;
+}
+.ot-ghost-support i,
+.ot-ghost-order-title i,
+.ot-ghost-contact i,
+.ot-ghost-items i,
+.ot-ghost-stage i {
+  display: block;
+  height: 1rem;
+  background: var(--ot-skeleton);
+  border-radius: 0.25rem;
+}
+.ot-ghost-support > i {
+  width: 86%;
+  margin: auto;
+}
+.ot-ghost-links,
+.ot-ghost-order-title,
+.ot-ghost-stage,
+.ot-ghost-contact,
+.ot-ghost-items .ot-receipt-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+}
+.ot-ghost-order-title {
+  width: min(100%, 30rem);
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  height: 1.2em;
+}
+.ot-ghost-order-title i {
+  height: 1em;
+}
+.ot-ghost-contact {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.ot-ghost-card .ot-ghost-nav::after {
+  content: none;
+}
+.ot-ghost-stage {
+  grid-template-columns: 35% minmax(0, 1fr);
+}
+.ot-ghost-stage i:last-child {
+  height: 44px;
+}
+.ot-ghost-items .ot-receipt-item {
+  grid-template-columns: minmax(0, 1fr) 30%;
+  padding-block: 0.25rem;
+}
+.ot-ghost-items .ot-ghost-pair {
+  padding-block: 0.25rem;
+}
+.ot-entry-form,
+.ot-save-review {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  align-items: start;
+}
+.ot-save-review {
+  overflow-wrap: anywhere;
+  align-self: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ot-save-review li {
+  border-bottom: 1px solid var(--ot-rule-soft);
+  padding-block: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.ot-entry-form > fieldset {
+  min-inline-size: 0;
+}
+.ot-save-review:focus,
+.ot-stage-note summary:focus-visible {
+  outline: 3px solid var(--ot-link);
+  outline-offset: 2px;
+}
+.ot-budget-editor > .ot-jump {
+  padding-inline: 0.625rem;
+  background: var(--ot-surface-alt);
+}
+.ot-entry-form .ot-form-footer {
+  margin: 0;
+}
+@media (min-width: 64rem) {
+  .ot-entry-form {
+    grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr);
+  }
+  .ot-entry-form nav {
+    grid-column: 1 / -1;
+  }
+}
+.ot-readable-link {
+  display: block;
+  white-space: normal;
+  user-select: all;
+  line-height: 1.5;
+  background: var(--ot-surface-alt);
+  border-radius: 0.25rem;
+  padding: 0.625rem;
+  word-break: normal;
+}
+.ot-readable-link span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ot-orders-table tbody td:last-child > .ot-share-next {
+  margin-inline-end: 1rem;
+}
+@container orders (width >= 69em) {
+  .ot-orders-table tbody td:last-child {
+    width: 32%;
+  }
+  .ot-orders-table tbody td:last-child .ot-share-next {
+    font-size: 0.8125rem;
+  }
+  .ot-orders-table tbody td:last-child button:disabled {
+    width: auto;
+  }
+}
+@container orders (21rem <= width < 69em) {
+  .ot-orders-table tbody tr {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    padding: 0.5rem 0.25rem;
+    gap: 0.25rem 0.5rem;
+  }
+  .ot-orders-table tbody tr > td:nth-child(3) {
+    font-size: 0.9375rem;
+  }
+  .ot-orders-table tbody tr > td:last-child {
+    gap: 0.125rem 0.5rem;
+  }
+  .ot-orders-table tbody tr > td:last-child .ot-btn {
+    width: auto;
+    padding-inline: 0.5rem;
+  }
+  .ot-orders-table tbody tr > td:last-child .ot-share-next {
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+  .ot-orders-table .ot-table-key {
+    display: inline;
+    font-size: 0.8125rem;
+  }
+  .ot-orders-table .ot-table-key::after {
+    content: "· ";
+  }
+}
+@media (376px <= width < 40rem) {
+  .ot-main section:has(> search) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.375rem;
+  }
+  .ot-main section:has(> search) > * {
+    margin: 0;
+    grid-column: 1 / -1;
+  }
+  .ot-main section:has(> search) > .ot-mobile-filters-bar {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+  }
+  .ot-main section:has(> search) > search {
+    grid-row: 1;
+  }
+  .ot-main .ot-order-search {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+  .ot-main .ot-order-search button[type="button"] {
+    justify-self: start;
+  }
+  .ot-main .ot-order-search .ot-btn,
+  .ot-main .ot-mobile-filters-toggle {
+    font-size: 0.8125rem;
+    padding-inline: 0.5rem;
+  }
+  .ot-main .ot-mobile-filters-toggle {
+    max-width: 9rem;
+  }
+  .ot-main section:has(.ot-mobile-filters-toggle[aria-expanded="false"]) > .ot-mobile-filters-bar {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+  .ot-entry-form fieldset > fieldset {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .ot-entry-form fieldset > fieldset > :is(p, .field:first-of-type, button) {
+    grid-column: 1 / -1;
+  }
+}
+@media (width < 40rem) {
+  #seguimiento-principal {
+    padding-block-start: 0.625rem;
+  }
+  #seguimiento-principal > .space-y-4 > section:first-child {
+    padding-block-end: 0.375rem;
+  }
+  #seguimiento-principal > .space-y-4 > section:first-child > * {
+    margin-block: 0;
+  }
+  #seguimiento-principal > .space-y-4 > section:first-child > p {
+    line-height: 1.3;
+    margin-block: 0.25rem;
+  }
+  #seguimiento-principal .ot-detail-grid {
+    margin-block-start: 0.5rem;
+  }
+  #seguimiento-principal .ot-total-band {
+    padding: 0.625rem 0.875rem;
+    line-height: 1.25;
+  }
+  #seguimiento-principal .ot-detail-main > .ot-sheet {
+    margin-top: 0.5rem;
+    padding: 0.625rem 0.75rem;
+  }
+  #seguimiento-principal .ot-perforation {
+    margin-top: 0.25rem;
+  }
+  #seguimiento-principal .ot-receipt-item {
+    padding-block: 0.35rem;
+    line-height: 1.25;
+  }
+  #seguimiento-principal .ot-sheet:has(.ot-perforation) > p {
+    margin-top: 0.25rem;
+  }
+  #seguimiento-principal .ot-decision > * + * {
+    margin-top: 0.375rem;
+  }
+  #seguimiento-principal .ot-decision > p {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  #seguimiento-principal .ot-ghost-track span {
+    margin-block: 0.65rem;
+  }
+}
+@media (376px <= width < 40rem) {
+  #seguimiento-principal .ot-receipt-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.375rem;
+  }
+  #seguimiento-principal .ot-receipt-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #seguimiento-principal .ot-receipt-price {
+    font-size: 0.875rem;
+  }
+  #seguimiento-principal .ot-decision > .ot-action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  #seguimiento-principal .ot-decision > .ot-action-row button {
+    font-size: 0.875rem;
+    padding: 0.5rem;
+  }
+}
+.ot-orders-scroll:focus-visible {
+  outline: 3px solid var(--ot-link);
+  outline-offset: 2px;
+  scroll-margin-block-start: 0.5rem;
+}
+@media (width < 40rem) {
+  #seguimiento-principal .ot-detail-main > :is(.ot-total-band, .ot-sheet):not(:last-child) {
+    margin-block-end: 0.5rem;
+  }
+  #seguimiento-principal .ot-decision > :not(:last-child) {
+    margin-block-end: 0.375rem;
+  }
+  #seguimiento-principal > .space-y-4 > section:first-child {
+    margin-bottom: 0.5rem;
+  }
+}
+@media (376px <= width < 40rem) {
+  .ot-main
+    section:has(> search):has(.ot-mobile-filters-toggle[aria-expanded="true"])
+    .ot-order-search
+    button[type="button"] {
+    max-width: calc(100% - 8rem);
+  }
+  .ot-main .ot-mobile-filters-toggle[aria-expanded="true"] {
+    max-width: 8rem;
+  }
+}
+
+/* A stable reading axis for the blank workshop and its first action. */
+@media (min-width: 40rem) {
+  .ot-main .orders-results .ot-empty-state:has(h2 + p + .ot-mobile-full) {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 36rem;
+    justify-items: start;
+    text-align: start;
+    gap: 0.75rem;
+  }
+  .orders-results .ot-empty-state:has(h2 + p) .ot-mobile-full {
+    grid-area: auto;
+    width: auto;
+  }
+  #seguimiento-principal .ot-ghost-track span {
+    margin-block: 0.75rem;
+  }
+  #seguimiento-principal .ot-detail-main > .ot-sheet {
+    padding-block: 0.875rem;
+  }
+  #seguimiento-principal .ot-receipt-item {
+    padding-block: 0.45rem;
+  }
+  #seguimiento-principal .ot-total-band {
+    padding-block: 0.875rem;
+  }
+  #seguimiento-principal .ot-detail-main > :not(:last-child) {
+    margin-block-end: 0.625rem;
+  }
+  #seguimiento-principal .ot-decision > :not(:last-child) {
+    margin-block-end: 0.5rem;
+  }
+  #seguimiento-principal .ot-detail-main > .ot-sheet,
+  #seguimiento-principal .ot-decision > * + * {
+    margin-top: 0.5rem;
+  }
+}
+.ot-access .ot-access-loading {
+  padding-block: 0;
+  gap: 0.9375rem;
+}
+.ot-budget-editor h2 {
+  scroll-margin-top: 1rem;
+}
+.ot-save-review {
+  gap: 0.625rem;
+}
+.ot-save-review li {
+  padding-block: 0.25rem;
+}
+.ot-entry-form > fieldset > .ot-jump,
+.ot-budget-editor > fieldset > .ot-jump {
+  text-decoration: underline;
+  color: var(--ot-link);
+}
+@media (min-width: 64rem) {
+  .ot-entry-form > .ot-save-review {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .ot-entry-form > fieldset {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+@media (width < 40rem) {
+  .ot-ghost-card .ot-ghost-contact {
+    border-top: 1px dashed var(--ot-rule);
+    padding-top: 0.625rem;
+  }
+  .ot-ghost-card .ot-ghost-nav {
+    border-top: 1px solid var(--ot-rule-soft);
+    padding-top: 0.5rem;
+  }
+  .ot-ghost-card .ot-ghost-stage {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ot-ghost-card .ot-ghost-stage small {
+    color: var(--ot-muted);
+  }
+  .ot-ghost-status.ot-detail-status {
+    padding-block: 0.48rem;
+  }
+  .ot-entry-form .ot-save-review {
+    padding: 0.875rem;
+  }
+}
+.ot-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ot-row-actions :is(button, a) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ot-row-actions a {
+  font-size: 0.8125rem;
+}
+.ot-row-actions p {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.35;
+}
+.ot-row-actions p[id] {
+  order: 1;
+}
+@container orders (width >= 69em) {
+  .ot-orders-table tbody td:last-child .ot-btn {
+    width: auto;
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .ot-orders-table tbody td:last-child {
+    padding-block: 0.5rem;
+  }
+}
+@container orders (21rem <= width < 69em) {
+  .ot-orders-table tbody tr {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 0.125rem 0.5rem;
+  }
+  .ot-orders-table tbody tr > td:nth-child(3) {
+    grid-row: 1;
+    grid-column: 1;
+    font-weight: 700;
+  }
+  .ot-orders-table tbody tr > td:nth-child(6) {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .ot-orders-table tbody tr > th {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .ot-orders-table tbody tr > td:nth-child(2) {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .ot-orders-table tbody tr > td:nth-child(5) {
+    justify-self: end;
+  }
+  .ot-orders-table tbody tr > td:nth-child(3) .ot-table-key,
+  .ot-orders-table tbody tr > td:nth-child(6) .ot-table-key {
+    display: none;
+  }
+  .ot-orders-table tbody tr > td:last-child {
+    border-top: 1px dashed var(--ot-rule-soft);
+  }
+  .ot-row-actions {
+    gap: 0.125rem 0.5rem;
+    font-size: 0.875rem;
+  }
+  .ot-row-actions .ot-btn {
+    font-size: 0.8125rem;
+  }
+}
+
+.ot-ghost-guidance {
+  display: none;
+}
+@media (width < 40rem) {
+  .ot-ghost-guidance {
+    display: block;
+    line-height: 1.125rem;
+    font-size: 0.8125rem;
+  }
+  .ot-ghost-guidance i {
+    margin-block: 0.0625rem;
+    display: block;
+    background: var(--ot-skeleton);
+    width: 70%;
+    block-size: 1em;
+    border-radius: 0.25rem;
+  }
+  .ot-access .ot-access-loading .ot-ghost-support {
+    block-size: auto;
+    gap: 0.125rem;
+  }
+}
+@media (min-width: 40rem) {
+  .ot-access .ot-access-loading {
+    gap: 0.96875rem;
+  }
+}
+.ot-row-actions > .ot-share-next {
+  font-weight: bold;
+}
+.ot-row-actions > button:not(.ot-btn) {
+  font-size: 0.8125rem;
+}
+.ot-row-actions > .ot-btn:disabled {
+  padding-inline: 0.5rem;
+}
+
+.ot-row-actions .ot-blocked-label {
+  display: none;
+}
+.ot-row-actions {
+  column-gap: 0.5rem;
+}
+.ot-row-actions .ot-btn {
+  flex-shrink: 1;
+}
+.ot-budget-editor #editor-fields {
+  min-inline-size: 0;
+}
+@container orders (width >= 69em) {
+  .ot-orders-table :is(th, td) {
+    padding-inline: 0.375rem;
+  }
+  .ot-orders-table :is(th, td):nth-child(2) {
+    min-inline-size: 7.5rem;
+  }
+  .ot-orders-table :is(th, td):nth-child(6) {
+    min-inline-size: 6rem;
+    overflow-wrap: normal;
+  }
+  .ot-orders-table tbody td:last-child {
+    width: 29%;
+  }
+  .ot-orders-table .ot-tech-tag-code {
+    padding-inline: 0.25rem;
+  }
+}
+
+@media (width < 64rem) {
+  #editor-review {
+    border-block-start: 1px solid var(--ot-rule);
+    padding-block-start: 1rem;
+  }
+  #editor-review,
+  #ingreso-total {
+    scroll-margin: 1rem;
+  }
+  .ot-entry-form > .ot-jumps,
+  .ot-budget-editor .ot-jump {
+    overflow-wrap: anywhere;
+  }
+  .ot-save-review button[type="submit"] {
+    scroll-margin-block-end: 1rem;
   }
 }

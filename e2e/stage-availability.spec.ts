@@ -66,9 +66,20 @@ for (const width of [1440, 390]) {
     }
     await expect(cardStage.locator('option[value="awaiting_approval"]')).toBeEnabled();
     await expect(page.getByRole("button", { name: "Pedir aprobación" })).toBeEnabled();
-    await expect(page.getByText(/presupuesto vigente requiere aprobación/)).toBeVisible();
+    const requirement = page.getByText("¿Qué se necesita para entregar?", { exact: true });
+    const reason = page.getByText(/presupuesto vigente requiere aprobación/);
+    await expect(reason).toBeHidden();
+    await requirement.press("Enter");
+    await expect(reason).toBeVisible();
+    await expect(cardStage.locator('option[value="delivered"]')).toBeDisabled();
+    await requirement.press("Space");
+    await expect(requirement).toBeFocused();
+    await expect(reason).toBeHidden();
     await capture(page, `tarjetas-diagnostico-${width}`);
 
+    if (width === 390) {
+      await page.getByRole("button", { name: /Filtros y vista/ }).click();
+    }
     await page.getByRole("button", { name: "Tabla", exact: true }).press("Enter");
     expect((await page.getByRole("row").first().boundingBox())?.height).toBeLessThan(90);
     const requestApproval = page.getByRole("button", { name: "Pedir aprobación" });

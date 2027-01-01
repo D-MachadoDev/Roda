@@ -215,5 +215,82 @@ test("handles empty, error/retry, multi-page URL state, reload, back, out-of-ord
   await expect(page.getByText("Todavía no hay órdenes en el taller.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Impresora Beta" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Laptop Alfa" })).toHaveCount(0);
-  await expect(page.getByLabel("Buscar orden")).toHaveValue("");
+  await expect(page.getByLabel("Buscar orden")).toHaveCount(0);
 });
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`keeps filter position and focus stable across stage filters at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/acceso");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await page.getByLabel("Nombre del taller").fill(`Taller Filtro ${viewport.width}`);
+    await page.getByLabel("Correo electrónico").fill(`filtro-${viewport.width}@demo.test`);
+    await page.getByLabel("Contraseña").fill("clave-sintetica-segura");
+    await page.getByRole("button", { name: "Crear cuenta del taller" }).click();
+    await expect(page.getByRole("heading", { name: "Órdenes del taller" })).toBeVisible();
+
+    await createOrderViaApi(page, {
+      customerName: "Cliente Espera",
+      equipmentLabel: "Bicicleta Estable",
+      plateOrSerial: "EST-01",
+    });
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Bicicleta Estable" })).toBeVisible();
+
+    const toggle = page.getByRole("button", { name: /^Filtros y vista/ });
+    if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) === "false") {
+      await toggle.click();
+    }
+
+    await page.route("**/api/orders?*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route.continue();
+    });
+
+    const sample = () =>
+      page.evaluate(() => ({
+        filters: document.querySelector(".ot-stage-filter")?.getBoundingClientRect().top ?? null,
+        results: document.querySelector(".orders-results")?.getBoundingClientRect().top ?? null,
+        scrollY: window.scrollY,
+        focus:
+          document.activeElement instanceof HTMLSelectElement ? document.activeElement.value : null,
+      }));
+
+    for (const [choice, expected] of [
+      ["awaiting_approval", "No hay órdenes con estos filtros"],
+      ["", "Bicicleta Estable"],
+      ["in_repair", "No hay órdenes con estos filtros"],
+      ["", "Bicicleta Estable"],
+    ]) {
+      if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) === "false") {
+        await toggle.click();
+      }
+      const button = page.getByLabel("Etapa", { exact: true });
+      await button.focus();
+      const before = await sample();
+      await button.selectOption(choice);
+      const immediate = await sample();
+      expect(immediate.filters).toBe(before.filters);
+      expect(immediate.results).toBe(before.results);
+      expect(immediate.scrollY).toBe(before.scrollY);
+      expect(immediate.focus).toBe(choice);
+
+      await expect(
+        page.locator(".orders-results").getByText(expected, { exact: true }).first(),
+      ).toBeVisible();
+      const settled = await sample();
+      expect(settled.filters).toBe(before.filters);
+      expect(settled.results).toBe(before.results);
+      expect(settled.scrollY).toBe(before.scrollY);
+      expect(settled.focus).toBe(choice);
+    }
+
+    await page.unroute("**/api/orders?*");
+  });
+}

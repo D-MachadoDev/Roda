@@ -81,3 +81,25 @@ for (const width of [1440, 390]) {
     }
   });
 }
+
+test("password recovery title and skip link fit on mobile with larger text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.goto("/recuperar-contrasena");
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  const heading = page.getByRole("heading", { name: "Recuperar contraseña" });
+  const theme = page.getByLabel("Tema");
+  await expect(heading).toBeVisible();
+  const headingBox = await heading.boundingBox();
+  const themeBox = await theme.boundingBox();
+  if (!headingBox || !themeBox) throw new Error("Missing access heading or theme selector");
+  expect(headingBox.width).toBeGreaterThan(headingBox.height);
+  expect(themeBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
+
+  const skip = page.getByRole("link", { name: "Saltar al contenido principal" });
+  await expect(skip).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+});

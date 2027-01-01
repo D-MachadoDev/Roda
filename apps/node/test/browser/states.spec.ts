@@ -104,6 +104,9 @@ for (const width of [1440, 390]) {
     const order = await makeOrder(page);
     await page.reload();
     await expect(page.getByRole("heading", { name: order.equipmentLabel })).toBeVisible();
+    if (width === 390) {
+      await page.getByRole("button", { name: "Filtros y vista", exact: true }).click();
+    }
     await page.getByRole("button", { name: "Tabla", exact: true }).click();
     const table = await holdFailure(page, "**/api/orders?*");
     await page.reload();

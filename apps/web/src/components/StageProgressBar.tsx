@@ -12,12 +12,18 @@ const stepLabels: Record<OrderStatus, string> = {
 export interface StageProgressBarProps {
   status: OrderStatus;
   compact?: boolean;
+  approvalLabel?: string;
 }
 
-export function StageProgressBar({ status, compact = false }: StageProgressBarProps) {
+export function StageProgressBar({
+  status,
+  compact = false,
+  approvalLabel,
+}: StageProgressBarProps) {
   const activeIndex = ORDER_STATUSES.indexOf(status);
   const allDone = status === "delivered";
-  const statusLabel = ORDER_STATUS_LABELS[status];
+  const statusLabel =
+    status === "awaiting_approval" && approvalLabel ? approvalLabel : ORDER_STATUS_LABELS[status];
 
   return (
     <fieldset
@@ -41,7 +47,7 @@ export function StageProgressBar({ status, compact = false }: StageProgressBarPr
               className="ot-progress-label"
               data-state={isCurrent ? "active" : isDone ? "done" : "pending"}
             >
-              {stepLabels[step]}
+              {step === "awaiting_approval" && approvalLabel ? approvalLabel : stepLabels[step]}
             </span>
           );
         })}

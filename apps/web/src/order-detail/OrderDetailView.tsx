@@ -6,7 +6,9 @@ import {
   type PublicOrderView,
 } from "@roda/shared";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { OrderPlaceholder } from "../components/OrderPlaceholder";
 import { PlateTag } from "../components/PlateTag";
+import { SectionJump } from "../components/SectionJump";
 import { StageProgressBar } from "../components/StageProgressBar";
 import { StatusBadge, StatusGlyph } from "../components/StatusBadge";
 import type { StageAttempt } from "./stage-attempt";
@@ -34,7 +36,7 @@ export function formatOrderDate(iso: string) {
 }
 
 export type DetailResult =
-  | { kind: "loading" }
+  | { kind: "loading"; checkingSession?: boolean }
   | { kind: "error"; onRetry: () => void }
   | { kind: "unavailable" }
   | { kind: "success"; order: OrderDetail };
@@ -52,25 +54,33 @@ export interface OrderDetailViewProps {
 
 export function Budget({
   order,
+  children,
   totalFirst = false,
   approval,
 }: {
+  children?: ReactNode;
   totalFirst?: boolean;
   approval?: OrderDetail["approval"];
   order: Pick<PublicOrderView, "budgetItems" | "budgetTotalCop" | "budgetVerificationState">;
 }) {
-  const missing = !order.budgetItems.length || order.budgetVerificationState === "missing_budget";
+  const missing = !order.budgetItems.length;
   const total = (
-    <section className="ot-total-band" aria-label="Total del presupuesto">
+    <section
+      id={totalFirst ? "importe-publico" : undefined}
+      tabIndex={totalFirst ? -1 : undefined}
+      className="ot-total-band"
+      aria-label="Total del presupuesto"
+    >
       <span className="ot-total-band-label">Total del presupuesto</span>
       <strong className="ot-total-band-value">
-        {missing ? "Sin presupuesto" : amount(order.budgetTotalCop)}
+        {missing ? "Sin presupuesto todavía" : amount(order.budgetTotalCop)}
       </strong>
+      {!missing && order.budgetTotalCop === 0 && <span>Sin costo</span>}
       {totalFirst && (
         <span className="text-[13px] text-[var(--ot-header-muted)]">
           {missing
             ? "Esta orden no tiene presupuesto registrado aún. Puedes seguir su avance más abajo."
-            : `${order.budgetItems.length} ${order.budgetItems.length === 1 ? "concepto incluido" : "conceptos incluidos"} · Responder aquí no registra pago ni entrega y no cambia la etapa`}
+            : `${order.budgetItems.length} ${order.budgetItems.length === 1 ? "concepto incluido" : "conceptos incluidos"} · La respuesta no implica pago ni entrega y no cambia la etapa`}
         </span>
       )}
     </section>
@@ -138,6 +148,7 @@ export function Budget({
             {approvalCopy[order.budgetVerificationState]}
           </p>
         )}
+        {children}
       </section>
     </>
   );
@@ -159,38 +170,72 @@ export function OrderDetailView({
     if (!suppressFocus && result.kind !== "loading") heading.current?.focus();
   }, [result.kind, suppressFocus]);
   const back = (
-    <button type="button" className="ot-back text-sm font-medium" onClick={onBack}>
+    <button
+      type="button"
+      className={
+        result.kind === "unavailable"
+          ? "ot-back ot-btn ot-secondary-action"
+          : "ot-back text-sm font-medium"
+      }
+      onClick={onBack}
+    >
       ← Volver a órdenes
     </button>
   );
   if (!order) {
     return (
-      <div className="space-y-5">
+      <div className={result.kind === "loading" ? "space-y-5" : "ot-order-failure space-y-5"}>
         <div className="ot-tracking-head space-y-2.5">
-          {back}
+          {result.kind !== "unavailable" && back}
           <h1 className="ot-page-title" tabIndex={-1} ref={heading}>
-            {result.kind === "unavailable" ? "Orden no disponible" : "Detalle de la orden"}
+            {result.kind === "loading" ? (
+              <span className="ot-ghost-order-title">
+                <span className="sr-only">Detalle de la orden</span>
+                <i />
+                <i />
+              </span>
+            ) : result.kind === "unavailable" ? (
+              "Orden no disponible"
+            ) : (
+              "Detalle de la orden"
+            )}
           </h1>
-          {result.kind === "loading" && <p role="status">Cargando orden…</p>}
+          {result.kind === "loading" && (
+            <p role="status" className="ot-ghost-status ot-detail-status">
+              {result.checkingSession ? "Verificando sesión…" : "Cargando orden…"}
+            </p>
+          )}
         </div>
         {result.kind === "loading" && (
-          <div className="ot-detail-grid" aria-hidden="true">
-            <div className="ot-sheet h-44" />
-            <div className="ot-sheet h-44" />
-          </div>
+          <>
+            <div aria-hidden="true" className="ot-ghost-nav ot-jumps ot-detail-links">
+              <span />
+              <span />
+              <span />
+            </div>
+            <div aria-hidden="true" className="ot-ghost-cta" />
+            <OrderPlaceholder />
+          </>
         )}
         {result.kind === "error" && (
-          <section className="ot-sheet">
+          <section className="ot-sheet ot-recover-order">
             <p role="alert" className="error">
-              No pudimos cargar la orden.
+              No pudimos cargar la orden. Revisa tu conexión y vuelve a intentarlo desde aquí.
             </p>
-            <button type="button" className="ot-back" onClick={result.onRetry}>
+            <button
+              type="button"
+              className="ot-btn ot-secondary-action ot-retry"
+              onClick={result.onRetry}
+            >
               Reintentar
             </button>
           </section>
         )}
         {result.kind === "unavailable" && (
-          <p>Vuelve al listado para consultar las órdenes de tu taller.</p>
+          <section className="ot-sheet ot-recover-order">
+            <p>Vuelve al listado para consultar las órdenes de tu taller.</p>
+            {back}
+          </section>
         )}
       </div>
     );
@@ -238,34 +283,48 @@ export function OrderDetailView({
             </span>
           )}
         </div>
-        <StageProgressBar status={order.status} compact />
         <p className="text-[13.5px] text-ot-muted">
           Creada el {formatOrderDate(order.createdAt)} · Última actualización:{" "}
           {formatOrderDate(order.updatedAt)}
         </p>
       </div>
-      <ol aria-label="Progreso de etapas de la orden" className="ot-stage-strip">
-        {ORDER_STATUSES.map((status) => {
-          const isCurrent = order.status === status;
-          const isRecorded = order.statusHistory.some((event) => event.status === status);
-          return (
-            <li
-              key={status}
-              data-state={isCurrent ? "current" : isRecorded ? "recorded" : "pending"}
-              aria-current={isCurrent ? "step" : undefined}
-              className="ot-stage-step"
-            >
-              <div className="flex min-w-0 items-center gap-1.5">
-                <StatusGlyph status={status} />
-                <span className="min-w-0 break-words">{ORDER_STATUS_LABELS[status]}</span>
-              </div>
-              <p className="mt-1 text-[11.5px] opacity-85">
-                {isCurrent ? "Actual" : isRecorded ? "Registrada" : "Sin registro"}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
+      <nav className="ot-jumps" aria-label="Secciones de la orden">
+        <SectionJump target="presupuesto-orden" label="Presupuesto" />
+        {renderStage && <SectionJump target="acciones-orden" label="Compartir y actualizar" />}
+        {renderPhotos && <SectionJump target="fotos-orden" label="Fotos e historial" />}
+      </nav>
+      <details className="ot-stage-disclosure">
+        <summary>
+          Recorrido de etapas (paso {ORDER_STATUSES.indexOf(order.status) + 1} de{" "}
+          {ORDER_STATUSES.length})
+        </summary>
+        <div className="space-y-3">
+          <StageProgressBar status={order.status} compact />
+          <p className="text-sm">Las etapas sin marca aún no tienen registro.</p>
+          <ol aria-label="Progreso de etapas de la orden" className="ot-stage-strip">
+            {ORDER_STATUSES.map((status) => {
+              const isCurrent = order.status === status;
+              const isRecorded = order.statusHistory.some((event) => event.status === status);
+              return (
+                <li
+                  key={status}
+                  data-state={isCurrent ? "current" : isRecorded ? "recorded" : "pending"}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className="ot-stage-step"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <StatusGlyph status={status} />
+                    <span className="min-w-0 break-words">{ORDER_STATUS_LABELS[status]}</span>
+                  </div>
+                  <p className={isCurrent || isRecorded ? "mt-1 text-sm" : "sr-only"}>
+                    {isCurrent ? "Actual" : isRecorded ? "Registrada" : "Sin registro"}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </details>
       <div className="ot-detail-grid">
         <section className="ot-sheet ot-detail-main">
           <h2 className="ot-section-title">Cliente y equipo</h2>
@@ -298,11 +357,14 @@ export function OrderDetailView({
           {renderCustomerEmail?.(order)}
         </section>
         <div id="presupuesto-orden" tabIndex={-1} className="ot-detail-main min-w-0 space-y-4">
-          <Budget order={order} approval={order.approval} />
-          {renderBudget?.(order)}
+          <Budget order={order} approval={order.approval}>
+            {renderBudget?.(order)}
+          </Budget>
         </div>
-        <aside className="ot-detail-aside min-w-0 space-y-4">{renderStage?.(order)}</aside>
-        <div className="ot-detail-main min-w-0 space-y-4">
+        <aside id="acciones-orden" tabIndex={-1} className="ot-detail-aside min-w-0 space-y-4">
+          {renderStage?.(order)}
+        </aside>
+        <div id="fotos-orden" tabIndex={-1} className="ot-detail-main min-w-0 space-y-4">
           {renderPhotos?.(order)}
           <section className="ot-sheet">
             <h2 className="ot-section-title">Historial</h2>

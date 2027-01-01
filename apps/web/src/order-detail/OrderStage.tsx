@@ -99,6 +99,7 @@ export function OrderStage({
           <label className="field">
             Etapa de la orden
             <select
+              aria-label="Etapa de la orden"
               value={selected}
               onChange={(event) => {
                 const status = ORDER_STATUSES.find(
@@ -117,6 +118,9 @@ export function OrderStage({
                 </option>
               ))}
             </select>
+            <span aria-hidden="true" className="ot-field-review">
+              {ORDER_STATUS_LABELS[selected]}
+            </span>
           </label>
         </fieldset>
         {finishReason && (
@@ -167,6 +171,7 @@ export function OrderStage({
         {feedback === "uncertain" && onRetry && (
           <button
             type="button"
+            className="ot-btn ot-secondary-action"
             onClick={onRetry}
             disabled={recoveringNote && (!note.trim() || Boolean(noteError))}
           >

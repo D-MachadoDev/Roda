@@ -2,6 +2,7 @@ import { ORDER_STATUS_META, type OrderStatus } from "@roda/shared";
 
 export interface StatusBadgeProps {
   status: OrderStatus;
+  label?: string;
 }
 
 /**
@@ -125,13 +126,13 @@ export function StatusGlyph({ status }: { status: OrderStatus }) {
   }
 }
 
-export function StatusBadge({ status }: StatusBadgeProps) {
-  const { label, tone } = ORDER_STATUS_META[status];
+export function StatusBadge({ status, label }: StatusBadgeProps) {
+  const { label: defaultLabel, tone } = ORDER_STATUS_META[status];
 
   return (
     <span className="ot-status" data-tone={tone}>
       <StatusGlyph status={status} />
-      <span>{label}</span>
+      <span>{label ?? defaultLabel}</span>
     </span>
   );
 }

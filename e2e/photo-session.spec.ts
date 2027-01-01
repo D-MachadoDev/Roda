@@ -78,10 +78,9 @@ for (const leave of [true, false]) {
         await expect(page.locator("body")).not.toContainText(
           /Taller inicial|Cliente de A|Equipo exclusivo A/,
         );
-        await page
-          .getByRole("button", { name: /Nueva orden/ })
-          .first()
-          .click();
+        const createOrder = page.getByRole("button", { name: "Crear orden", exact: true });
+        await expect(createOrder).toHaveCount(1);
+        await createOrder.click();
         await expect(
           page.getByRole("heading", { name: "Nueva orden de reparación" }),
         ).toBeVisible();

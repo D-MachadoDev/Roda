@@ -1,6 +1,7 @@
 import type { BudgetItemInput, CreateOrderParsed, FormattedValidationError } from "@roda/shared";
 import { useId, useLayoutEffect, useRef } from "react";
 import { PlateTag } from "../components/PlateTag";
+import { SectionJump, useSideReview } from "../components/SectionJump";
 import { type IntakePhoto, IntakePhotos } from "./IntakePhotos";
 
 type Field = Exclude<keyof CreateOrderParsed, "budgetItems">;
@@ -106,9 +107,80 @@ export function NewOrderForm(props: NewOrderFormProps) {
     return field(name, label, draft[name], (value) => props.onField(name, value), type);
   }
 
+  const sideReview = useSideReview();
+  const review = (
+    <section
+      id="ingreso-total"
+      tabIndex={-1}
+      className="ot-sheet ot-save-review"
+      aria-label="Revisar la orden"
+    >
+      <h2 className="ot-section-title">Revisa la orden</h2>
+      {draft.equipmentLabel && <p>{draft.equipmentLabel}</p>}
+      {rows.some((row) => row.description || row.unitPriceCop) && (
+        <ul aria-label="Resumen de conceptos">
+          {rows.map((row) => (
+            <li key={row.id}>
+              {row.description || "Concepto sin descripción"} · {row.quantity || "—"} ×{" "}
+              {row.unitPriceCop ? row.unitPriceCop + " COP" : "precio pendiente"}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div
+        className="ot-form-footer flex flex-wrap items-center justify-between gap-2 ot-tabular"
+        role="status"
+      >
+        <span>Total estimado</span>
+        <strong>
+          {!rows.length || totalCop === null ? "Por calcular" : `$ ${pesos.format(totalCop)} COP`}
+        </strong>
+      </div>
+      {error && (
+        <p className="error" role="alert" tabIndex={-1} ref={feedback}>
+          {error.fieldErrors.budgetItems ??
+            error.fieldErrors._form ??
+            (Object.values(error.fieldErrors).includes(error.message)
+              ? "Revisa los campos marcados antes de crear la orden."
+              : error.message)}
+        </p>
+      )}
+      {state.kind === "pending" || state.kind === "checking" ? (
+        <>
+          <p tabIndex={-1} ref={feedback} role="status">
+            {state.kind === "checking"
+              ? "Comprobando la orden…"
+              : (state.message ??
+                "No se confirmó el guardado. Comprueba si la orden se creó antes de volver a enviarla.")}
+          </p>
+          <button
+            type="button"
+            disabled={state.kind === "checking"}
+            onClick={state.kind === "pending" ? state.onCheck : undefined}
+            className="ot-btn ot-mobile-full min-h-11 rounded-md border border-ot-control bg-ot-paper px-4 py-2 text-[14px] font-semibold text-ot-ink hover:bg-ot-surface-alt disabled:opacity-60"
+          >
+            Comprobar orden
+          </button>
+        </>
+      ) : (
+        <>
+          <span className="sr-only" role="status">
+            {locked ? "Guardando orden…" : ""}
+          </span>
+          <button
+            type="submit"
+            className="ot-btn ot-mobile-full min-h-12 rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
+            disabled={locked || !rows.length}
+          >
+            {locked ? "Guardando orden…" : "Crear orden"}
+          </button>
+        </>
+      )}
+    </section>
+  );
   return (
     <form
-      className="space-y-5"
+      className="ot-entry-form"
       ref={form}
       noValidate
       method="post"
@@ -117,7 +189,16 @@ export function NewOrderForm(props: NewOrderFormProps) {
         if (!locked && rows.length) props.onSave();
       }}
     >
-      <fieldset disabled={locked} className="space-y-5">
+      <nav aria-label="Secciones de la nueva orden" className="ot-jumps">
+        <SectionJump target="ingreso-datos" label="Datos" />
+        <SectionJump target="ingreso-fotos" label="Fotos" />
+        <SectionJump target="ingreso-presupuesto" label="Presupuesto" />
+        {!sideReview && !locked && (
+          <SectionJump target="ingreso-total" label="Ir al total para revisar" />
+        )}
+      </nav>
+      {sideReview && review}
+      <fieldset id="ingreso-datos" tabIndex={-1} disabled={locked} className="space-y-5">
         <section className="ot-sheet ot-intake-section">
           <div className="flex items-start gap-3">
             <span className="ot-intake-num" aria-hidden="true">
@@ -146,7 +227,11 @@ export function NewOrderForm(props: NewOrderFormProps) {
           </div>
         </section>
         <IntakePhotos photos={props.photos} onChange={props.onPhotos} />
-        <section className="ot-sheet ot-intake-section space-y-3">
+        <section
+          id="ingreso-presupuesto"
+          tabIndex={-1}
+          className="ot-sheet ot-intake-section space-y-3"
+        >
           <div className="flex items-start gap-3">
             <span className="ot-intake-num" aria-hidden="true">
               03
@@ -186,7 +271,7 @@ export function NewOrderForm(props: NewOrderFormProps) {
                 {rows.length > 1 && (
                   <button
                     type="button"
-                    className="order-remove"
+                    className="ot-btn ot-secondary-action order-remove"
                     aria-label={`Quitar concepto ${index + 1}`}
                     onClick={() => {
                       focusAfterEdit.current = Math.min(index, rows.length - 2);
@@ -209,58 +294,10 @@ export function NewOrderForm(props: NewOrderFormProps) {
           >
             Agregar concepto
           </button>
-          <div
-            className="ot-form-footer mt-4 flex flex-wrap items-center justify-between gap-2 ot-tabular"
-            role="status"
-          >
-            <span>Total estimado</span>
-            <strong>
-              {!rows.length || totalCop === null
-                ? "Por calcular"
-                : `$ ${pesos.format(totalCop)} COP`}
-            </strong>
-          </div>
         </section>
+        {sideReview && <SectionJump target="ingreso-total" label="Ir al total para revisar" />}
       </fieldset>
-      {error && (
-        <p className="error" role="alert" tabIndex={-1} ref={feedback}>
-          {error.fieldErrors.budgetItems ??
-            error.fieldErrors._form ??
-            (Object.values(error.fieldErrors).includes(error.message)
-              ? "Revisa los campos marcados antes de crear la orden."
-              : error.message)}
-        </p>
-      )}
-      {state.kind === "pending" || state.kind === "checking" ? (
-        <>
-          <p tabIndex={-1} ref={feedback} role="status">
-            {state.kind === "checking"
-              ? "Comprobando la orden…"
-              : (state.message ??
-                "No se confirmó el guardado. Comprueba si la orden se creó antes de volver a enviarla.")}
-          </p>
-          <button
-            type="button"
-            disabled={state.kind === "checking"}
-            onClick={state.kind === "pending" ? state.onCheck : undefined}
-          >
-            Comprobar orden
-          </button>
-        </>
-      ) : (
-        <>
-          <span className="sr-only" role="status">
-            {locked ? "Guardando orden…" : ""}
-          </span>
-          <button
-            type="submit"
-            className="ot-btn min-h-12 rounded-md bg-ot-action px-4 py-2.5 text-[15px] font-extrabold text-ot-on-action hover:bg-ot-action-hover disabled:opacity-60"
-            disabled={locked || !rows.length}
-          >
-            {locked ? "Guardando orden…" : "Crear orden"}
-          </button>
-        </>
-      )}
+      {!sideReview && review}
     </form>
   );
 }

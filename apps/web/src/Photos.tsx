@@ -4,8 +4,14 @@ import { PhotoPicker } from "./components/PhotoPicker";
 import { ApiError, apiRequest, deleteOrderPhoto, getOrderDetail } from "./lib/api";
 
 function LinkTools({ link }: { link: string }) {
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [copy, setCopy] = useState<"idle" | "pending" | "done" | "manual">("idle");
+  useEffect(() => {
+    if (copy === "manual") {
+      field.current?.focus();
+      field.current?.select();
+    }
+  }, [copy]);
   async function copyLink() {
     if (copy === "pending") return;
     setCopy("pending");
@@ -14,21 +20,33 @@ function LinkTools({ link }: { link: string }) {
       setCopy("done");
     } catch {
       setCopy("manual");
-      field.current?.focus();
-      field.current?.select();
     }
   }
   return (
     <>
-      <label className="field">
-        Enlace de seguimiento
-        <input
-          ref={field}
-          readOnly
-          value={link}
-          onFocus={(event) => event.currentTarget.select()}
-        />
-      </label>
+      {copy !== "manual" ? (
+        <div className="field">
+          <span>Enlace de seguimiento</span>
+          <code className="ot-link-value ot-readable-link">
+            {link.slice(0, link.lastIndexOf("/") + 1)}
+            <wbr />
+            <span>{link.slice(link.lastIndexOf("/") + 1)}</span>
+          </code>
+        </div>
+      ) : (
+        <label className="field">
+          Enlace de seguimiento
+          <textarea
+            aria-label="Enlace de seguimiento"
+            rows={3}
+            className="ot-link-value"
+            ref={field}
+            readOnly
+            value={link}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+      )}
       <div className="ot-action-row">
         <a
           className="ot-btn ot-secondary-action"
@@ -377,7 +395,11 @@ export function PhotoEditor({
         </fieldset>
         <p aria-live="polite">{message}</p>
         {uncertain && (
-          <button type="button" onClick={() => location.reload()}>
+          <button
+            type="button"
+            className="ot-btn ot-secondary-action mt-2"
+            onClick={() => location.reload()}
+          >
             Recargar orden
           </button>
         )}
