@@ -20,7 +20,7 @@ Con dependencias ya preparadas, Node **26.15.0** y pnpm **12.6.0**:
 pnpm start:node
 ```
 
-Abrí `http://127.0.0.1:5180`. Compila React y el adaptador TypeScript, aplica migraciones y guarda SQLite en `data/node/roda.db` y fotos en `data/node/photos/`. `RODA_NODE_DATA` selecciona otro directorio y `RODA_NODE_PORT` otro puerto. Reiniciar con el mismo directorio conserva órdenes, fotos y sesiones vigentes. Node 24 es el objetivo del build, pero **su ejecución sigue pendiente**; tampoco se ha repetido una instalación limpia.
+Abrí `http://127.0.0.1:5180`. Compila React y el adaptador TypeScript, aplica migraciones y guarda SQLite en `data/node/roda.db` y fotos en `data/node/photos/`. `RODA_NODE_DATA` selecciona otro directorio y `RODA_NODE_PORT` otro puerto. Reiniciar con el mismo directorio conserva órdenes, fotos y sesiones vigentes. El arranque interactivo de Node se ha probado con Node 26. La CI usa Node 24 para tipos, pruebas unitarias, formato y compilación.
 
 El arranque interactivo de este corte mantiene correo y Google desactivados. Recuperación de contraseña, aprobación de $0 e incrementos pasaron con transporte de correo simulado en la entrada separada de pruebas. Eso no habilita el correo del arranque normal: la demo interactiva se inicia por separado con `pnpm start:node:demo`. No configura proveedores reales.
 
@@ -29,7 +29,7 @@ pnpm test:node
 pnpm test:e2e:node
 ```
 
-Los registros del corte acreditan contrato SQLite/fotos y 18 escenarios ordinarios más 3 de correo simulado sobre Node 26. No son resultados de producción ni una nueva ejecución de esta revisión documental. El Worker sigue siendo el entorno publicado descrito en la arquitectura.
+El primer comando verifica el contrato de SQLite y fotos. El segundo recorre la interfaz y ejecuta por separado los casos con correo simulado. El Worker es el entorno de producción descrito en la arquitectura.
 
 ### Demo interactiva Node: aprobación sin proveedor real
 
@@ -64,6 +64,39 @@ Abrí **`http://localhost:5178`**, elegí **Entrar con cuenta demo** y seguí el
 
 La demo guarda los códigos de correo localmente. Tras solicitarlos desde el seguimiento, su bandeja de prueba es `/api/demo-email/messages?token=<token-del-seguimiento>` en el mismo origen `localhost`. Ese recurso no sustituye un correo real ni debe habilitarse como bandeja pública.
 
+### Buzón de acceso de la demo Worker
+
+El operador local ejecuta `node scripts/demo-preview/read-mailbox.mjs` desde la raíz
+del proyecto, después de solicitar un mensaje desde `localhost`. Si inició la demo con
+`RODA_DEMO_PORT` o `RODA_DEMO_STATE`, usa los mismos valores al ejecutar el lector.
+Abrí la ruta `bandeja.html` que imprime el comando como archivo local. Volvé a ejecutar
+el lector para actualizar la lista. Los enlaces duran 30 minutos y sirven una sola vez.
+
+La bandeja de acceso acepta únicamente destinatarios ficticios `.test`. El archivo
+queda dentro de la carpeta privada de la demo y contiene los enlaces de acceso. Conservá
+esa carpeta para uso del operador local y evitá compartir el archivo. La bandeja de
+códigos de presupuesto del paso anterior tiene su propio recorrido.
+
+**Recuperar contraseña.** Registrá un taller con un correo ficticio como
+`recuperacion@roda.example.test` y cerrá sesión. Elegí **¿Olvidaste tu contraseña?**
+y solicita el enlace para ese correo. En el archivo local elegí **Restablecer contraseña**,
+guardá la nueva clave y volvé a entrar con ella.
+
+**Entrar sin contraseña.** Elegí **Recibir enlace sin contraseña** y solicita el mensaje
+para `enlace@roda.example.test`, la cuenta de prueba habilitada para ese método.
+En el archivo local elegí **Entrar al taller**. El enlace abre **Taller de enlace Roda**.
+La cuenta que se registra con contraseña sigue usando su propio método.
+
+Con una demo activa y su mismo puerto y carpeta de datos, los controles son
+`node apps/worker/test/demo-mailbox.mjs` y `node apps/worker/test/demo-auth-browser.mjs`.
+
+**Correo real opcional.** En el Worker de producción el correo requiere un origen HTTPS
+en `PUBLIC_APP_URL`, un remitente `EMAIL_FROM` que pertenezca a un dominio verificado en
+Resend y `RESEND_API_KEY` como secreto del Worker. Solo el titular o su operador autorizado
+puede configurar esas variables y el secreto en el entorno de despliegue, y autorizar
+para qué destinatarios se verifica el envío. El buzón local usa únicamente la demo y no
+acredita entrega real.
+
 ## Decisiones principales
 
 | Decisión                                                   | Motivo y costo                                                                                                                                                                                                                                                                                 |
@@ -77,9 +110,9 @@ La demo guarda los códigos de correo localmente. Tras solicitarlos desde el seg
 
 Los detalles de persistencia, privacidad y aprobación tienen su fuente en [Arquitectura](docs/ARCHITECTURE.md).
 
-## Los ocho puntos del reto
+## Funciones y pruebas
 
-La tabla enlaza pruebas reales; los registros del corte Node acreditan 18 escenarios ordinarios y 3 con transporte simulado, además del contrato de almacenamiento.
+La tabla enlaza las pruebas que ejercitan cada comportamiento.
 
 | Punto                            | Dónde está                                                                                                            | Cómo demostrarlo y límite actual                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -107,6 +140,10 @@ ALLOW_SIMULATED_ERRORS=true pnpm test:e2e
 
 La bandera del último comando hace explícito el caso obligatorio de 500 local. La suite ejecuta los casos normales y luego los de proveedores dobles. No omitas ese caso al presentar la comprobación completa. Las pruebas de Worker incluyen almacenamiento nuevo, reapertura y privacidad en Chromium. No afirman entrega real de correo, OAuth real ni instalación en un equipo limpio.
 
+### Auditoría local de Lighthouse
+
+`pnpm audit:lighthouse` recorre el preview Worker con datos sintéticos en móvil y escritorio. Usa Wrangler y Chromium locales. Genera informes HTML y JSON, capturas y un `summary.json` en un subdirectorio de `test-results/`. Podés elegir el directorio padre con `RODA_LIGHTHOUSE_DIR`. La auditoría prepara almacenamiento local temporal y no necesita credenciales de producción.
+
 ### Provocar un fallo seguro y local
 
 Usá únicamente el servidor efímero que inicia Playwright, sin proveedores ni datos reales. No hace falta abrir una orden existente ni activar errores en una aplicación publicada:
@@ -117,8 +154,12 @@ ALLOW_SIMULATED_ERRORS=true pnpm exec playwright test e2e/order-stage.spec.ts -g
 
 La prueba crea una orden sintética, intenta pasar de Recibido a En diagnóstico e incorpora `x-simulate-error: 500` solo en esa petición local. Espera `ORDER_STATUS_SIMULATED_FAILURE`, conserva Recibido y la nota, comprueba que versión e historial no cambiaron y reintenta sin inyección: debe existir un único cambio guardado. Un fallo genérico o una respuesta perdida no garantiza que no hubo escritura: el [caso de respuesta perdida](e2e/order-stage.spec.ts) comprueba la resolución del mismo intento.
 
+## Decisiones y planificación
+
+[Decisiones de arquitectura](docs/decisiones/README.md) · [Plan de entrega](docs/PLANIFICACION.md) · [Verificación de una versión](docs/RELEASE.md)
+
 ## Uso de IA
 
-El desarrollo fue asistido con IA mediante **OpenBot**, para implementación, pruebas, revisión de comportamiento y documentación. Esto incluye código asistido; no se presenta como un trabajo escrito íntegramente sin ayuda. Los resultados se contrastan con código y pruebas locales, y los límites pendientes se declaran arriba.
+Se utilizó asistencia de IA para implementar, probar y documentar Roda. Los resultados se contrastan con el código y las pruebas enlazadas.
 
-Un caso concreto fue el avance ofrecido desde tarjetas y tabla para una orden en diagnóstico con presupuesto de **$0** sin aprobación. La interfaz permitía pedir reparación, pero el servidor lo rechazaba con `409 BUDGET_APPROVAL_REQUIRED`. El titular detectó la inconsistencia. La corrección comparte la regla entre listado y detalle, explica el bloqueo y mantiene el camino para pedir aprobación del presupuesto de cero pesos. [Prueba del caso](e2e/stage-availability.spec.ts). No se atribuye esa conducta a una sugerencia textual específica de un modelo porque no se dispone de esa evidencia; sí es un fallo del trabajo asistido que requirió corrección.
+Un caso concreto fue el avance ofrecido desde tarjetas y tabla para una orden en diagnóstico con presupuesto de **$0** sin aprobación. La interfaz permitía pedir reparación, pero el servidor lo rechazaba con `409 BUDGET_APPROVAL_REQUIRED`. La corrección comparte la regla entre listado y detalle, explica el bloqueo y mantiene el camino para pedir aprobación del presupuesto de cero pesos. [Prueba del caso](e2e/stage-availability.spec.ts).

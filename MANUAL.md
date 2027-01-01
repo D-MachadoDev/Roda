@@ -2,6 +2,8 @@
 
 Roda registra reparaciones, presupuestos y avances. El taller entra con su cuenta; el cliente abre un enlace y confirma el presupuesto. Las capturas son reales de ejecuciones locales con datos sintéticos. No muestran clientes, reparaciones ni proveedores reales.
 
+Las capturas muestran recorridos con datos ficticios. La interfaz de la versión que ejecutes puede presentar los controles en otra posición.
+
 ## Preparar la demostración
 
 Con las herramientas del proyecto ya preparadas, quien administra la aplicación ejecuta desde su carpeta:
